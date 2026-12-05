@@ -351,6 +351,14 @@ Mainnet-ключи не используются, ордера на mainnet не
 - `npm run e2e`; локальный прогон: **1 passed (5.3 s)**.
 - В CI e2e пока не добавлен (нужен Firefox + backend-стек); кандидат на отдельный job.
 
+### 26. Упрощённый запуск
+
+- `start.cmd` → `scripts/dev.py`: API + worker + UI одним процессом, без PowerShell.
+- UI отдаётся из `frontend/dist` через `scripts/e2e_serve.py` (прокси `/api`), Vite — только
+  если `dist` отсутствует.
+- Логи `logs/dev-*.log`, Ctrl+C гасит детей; проверено: `/healthz` 200, `/login` 200.
+- Для машин с SRP: первый `run_dev.ps1` нужен только для `.venv`/`node_modules`.
+
 ## В работе
 
 - M7 закрыт с исключениями (ADR-015). Huey, лимиты, лимитные ордера, backtest- и paper-шорты

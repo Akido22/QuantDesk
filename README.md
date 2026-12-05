@@ -45,6 +45,18 @@ Telegram-ключи тоже не нужны: без них канал — за�
 Остановка — `Ctrl+C`; скрипт гасит все процессы. Флаги: `-SkipInstall`, `-ApiPort`, `-WebPort`,
 `-BridgePort`, `-Reload`, `-NoBridge`.
 
+### Если `.ps1` блокируется политикой (SRP)
+
+Первый запуск `run_dev.ps1` нужен только для установки зависимостей. Дальше — один файл:
+
+```text
+start.cmd
+```
+
+Он поднимает API (8000), worker и UI (5173) из `.venv` и `frontend/dist`, без PowerShell.
+Логи — `logs/dev-api.log`, `logs/dev-worker.log`, `logs/dev-ui.log`. Остановка — `Ctrl+C`
+или закрыть окно. Если `dist` ещё не собран, launcher возьмёт Vite.
+
 ### Первые данные и первые сигналы
 
 ```powershell
