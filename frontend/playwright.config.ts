@@ -10,10 +10,10 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173",
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
+    trace: "off",
+    screenshot: "off",
     locale: "ru-RU",
-    channel: "chromium",
+    browserName: "firefox",
     headless: true,
     launchOptions: { args: ["--disable-gpu", "--disable-dev-shm-usage"] },
   },

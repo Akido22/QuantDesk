@@ -13,7 +13,7 @@ test("логин → график → скринер → бэктест → от
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   // График инструмента: данные и canvas lightweight-charts.
-  await page.getByRole("link", { name: "Данные" }).click();
+  await page.getByRole("link", { name: "Данные", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Данные" })).toBeVisible();
   const chartLink = page.getByRole("link", { name: "График" }).first();
   if (await chartLink.count()) {

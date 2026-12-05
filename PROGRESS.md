@@ -233,10 +233,9 @@ Mainnet-ключи не используются, ордера на mainnet не
   `dry_run=true` по умолчанию, исполнение только `confirm=true`. Документация `docs/MCP.md`.
   **AC проверен на живом API (2026-12-05):** 129 инструментов, 365 баров BTCUSDT,
   `run_backtest` (run 21, done, 2 сделки, +0.28%), отчёт — 333 точки эквити, хэш `6a3ae795c6b7`.
-- **e2e Playwright:** добавлены `playwright.config.ts` и `e2e/critical-path.spec.ts`
-  (логин → данные/график → скринер → бэктест → отчёт), `@playwright/test` + Chromium установлены.
-  **Не прогнан:** Chromium падает в этой среде (worker exit `0xC0000409`/`0x80000003`) — похоже на
-  политику/антивирус; сам тест не подтверждён. Нужен запуск на другой машине/в CI.
+- **e2e Playwright:** `playwright.config.ts` + `e2e/critical-path.spec.ts` (логин → данные/график →
+  скринер → бэктест → отчёт). **Пройден локально (Firefox, 5.3 с)** против `dist` + прокси API;
+  Chromium в этой среде падает, поэтому конфиг переведён на Firefox.
 - **Осталось в M7:** e2e Playwright (запуск в рабочей среде), IBKR (нужен TWS/IB Gateway),
   Docker; MT5 — повторный demo-смоук в торговую сессию.
 
@@ -343,6 +342,15 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Тесты: MT5 SELL без позиции принят; Bybit SELL сверх лонга отклонён; 445 passed.
 - **Не проверено вживую:** demo-ордер при закрытом рынке и реальный short на MT5.
 
+### 25. E2E Playwright — пройден
+
+- `frontend/e2e/critical-path.spec.ts`: логин → «Данные»/график → скринер → бэктест → отчёт.
+- Конфиг переведён на **Firefox** (Chromium падает на HistoryService/access violation в этой среде),
+  trace/screenshot выключены для экономии памяти.
+- `scripts/e2e_serve.py` — статический `dist` + прокси `/api` на :8000, чтобы не запускать Vite.
+- `npm run e2e`; локальный прогон: **1 passed (5.3 s)**.
+- В CI e2e пока не добавлен (нужен Firefox + backend-стек); кандидат на отдельный job.
+
 ## В работе
 
 - M7 закрыт с исключениями (ADR-015). Huey, лимиты, лимитные ордера, backtest- и paper-шорты
@@ -372,7 +380,7 @@ Mainnet-ключи не используются, ордера на mainnet не
 - **Telegram работает**: `chat_id` задан, `sendMessage` вернул `ok`, `notifications/status`
   показывает `telegram`. Токен был прислан в чат — **рекомендуется перевыпустить** у @BotFather
   (после этого обновить `.env`).
-- **e2e-тест написан**, но Chromium в этой среде падает. Frontend unit-тесты: 11 (Vitest + Testing Library).
+- **e2e Playwright пройден** (Firefox, `scripts/e2e_serve.py` + API). Frontend unit-тесты: 11.
 - **CI:** git-репозиторий инициализирован (initial commit `9810f03`), workflow обновлён под
   `mcp`/pytest 9; удалённый CI ещё не запускался — нет remote.
 - MOEX TLS в этой сети — только с `QUANTDESK_MOEX_VERIFY_TLS=false` (корпоративный корень
