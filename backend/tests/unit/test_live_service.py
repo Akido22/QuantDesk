@@ -339,7 +339,7 @@ def test_stream_starts_on_enable_and_updates_orders_and_fills(
 
 
 def test_live_short_is_allowed_only_on_mt5(
-    live_service: tuple[LiveTradingService, FakeBroker]
+    live_service: tuple[LiveTradingService, FakeBroker],
 ) -> None:
     service, broker = live_service
     broker.name = "mt5"
@@ -354,7 +354,7 @@ def test_live_short_is_allowed_only_on_mt5(
 
 
 def test_live_short_is_rejected_on_spot_broker(
-    live_service: tuple[LiveTradingService, FakeBroker]
+    live_service: tuple[LiveTradingService, FakeBroker],
 ) -> None:
     service, broker = live_service
     broker.name = "bybit"
