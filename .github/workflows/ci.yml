@@ -48,10 +48,11 @@ jobs:
       - name: Pytest
         shell: pwsh
         run: |
-          python -m pytest --cov --cov-report=term-missing *> pytest.log
+          python -m pytest --cov --cov-report=term-missing --tb=short *> pytest.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
-            Get-Content pytest.log -Tail 25 | ForEach-Object { Write-Output "::error::$_" }
+            $tail = (Get-Content pytest.log -Tail 30) -join " | "
+            Write-Output "::error::$tail"
             exit $code
           }
 
