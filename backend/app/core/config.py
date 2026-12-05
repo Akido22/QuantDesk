@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     #: Broker-specific symbol decoration (e.g. `rfd` -> `USDCADrfd`).
     mt5_symbol_prefix: str = ""
     mt5_symbol_suffix: str = ""
+    #: Units per lot for MT5 (FX majors 100_000).
+    mt5_contract_size: float = Field(default=100_000.0, gt=0)
     provider_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
     provider_max_retries: int = Field(default=2, ge=0, le=5)
     ingest_default_days: int = Field(default=180, ge=1, le=3650)

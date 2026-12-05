@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    442 passed (coverage 90%)
+pytest                                    443 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -325,6 +325,15 @@ Mainnet-ключи не используются, ордера на mainnet не
 - API-клиент/hook `useComparisonEquity`; график вставлен в блок сравнения `/backtests`.
 - Тест API: два прогона → две непустые серии; 442 passed, mypy 169, ruff чисто, build зелёный.
 
+### 23. MT5 в live: contract size и выбор брокера
+
+- `QUANTDESK_LIVE_BROKER=mt5` → `Mt5Broker` через `mt5_bridge`; символы с prefix/suffix.
+- `QUANTDESK_MT5_CONTRACT_SIZE` (default 100 000): объём MT5 в лотах переводится в единицы
+  базового актива, поэтому риск/notional считаются корректно (50 000 EUR = 0.5 лота).
+- `environment` для MT5 — `bridge`; UI показывает брокера `mt5`.
+- Тест: 50 000 единиц → 0.5 лота в запросе и 50 000 в ответе; 443 passed, mypy 169.
+- **Не проверено вживую:** demo-ордер при закрытом рынке (повторить в сессию).
+
 ## В работе
 
 - M7 закрыт с исключениями (ADR-015). Huey, лимиты, лимитные ордера, backtest- и paper-шорты
@@ -357,7 +366,8 @@ Mainnet-ключи не используются, ордера на mainnet не
 - **e2e-тест написан**, но Chromium в этой среде падает. Frontend unit-тесты: 11 (Vitest + Testing Library).
 - **CI:** git-репозиторий инициализирован (initial commit `9810f03`), workflow обновлён под
   `mcp`/pytest 9; удалённый CI ещё не запускался — нет remote.
-- MOEX TLS в этой сети — только с `QUANTDESK_MOEX_VERIFY_TLS=false`; MT5-терминала нет.
+- MOEX TLS в этой сети — только с `QUANTDESK_MOEX_VERIFY_TLS=false` (корпоративный корень
+  не в OS-store, CA не найден). MT5-терминал есть (MetaQuotes-Demo), demo-смоук ждёт сессии.
 
 ## Дальше
 

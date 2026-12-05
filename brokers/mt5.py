@@ -40,6 +40,8 @@ class Mt5Credentials:
     symbol_prefix: str = ""
     symbol_suffix: str = ""
     timeout: float = 10.0
+    #: Units per lot; FX majors are 100_000. Keeps risk notional meaningful.
+    contract_size: float = 100_000.0
 
 
 class Mt5Broker:
@@ -81,7 +83,7 @@ class Mt5Broker:
         return [
             BrokerPosition(
                 symbol=str(row.get("symbol") or ""),
-                qty=float(row.get("volume") or 0),
+                qty=float(row.get("volume") or 0) * self._credentials.contract_size,
                 avg_price=float(row.get("price_open") or 0),
                 unrealized_pnl=float(row.get("profit") or 0),
                 side=str(row.get("side") or "buy"),
@@ -104,7 +106,7 @@ class Mt5Broker:
         payload = {
             "symbol": self._resolve(intent.symbol),
             "side": intent.side.lower(),
-            "volume": intent.qty,
+            "volume": intent.qty / self._credentials.contract_size,
             "order_type": "limit" if intent.order_type is OrderType.LIMIT else "market",
             "price": intent.price,
             "client_order_id": intent.client_order_id,
@@ -121,7 +123,9 @@ class Mt5Broker:
             client_order_id=intent.client_order_id,
             symbol=intent.symbol,
             side=intent.side.lower(),
-            qty=float(result.get("volume") or intent.qty),
+            qty=float(result.get("volume") or 0) * self._credentials.contract_size
+            if result.get("volume")
+            else intent.qty,
             filled_qty=0.0,
             avg_price=float(result.get("price") or intent.price or 0),
             status=status,
@@ -192,8 +196,8 @@ class Mt5Broker:
             client_order_id=comment,
             symbol=symbol or str(row.get("symbol") or ""),
             side="buy",
-            qty=float(row.get("volume") or 0),
-            filled_qty=float(row.get("filled_volume") or 0),
+            qty=float(row.get("volume") or 0) * self._credentials.contract_size,
+            filled_qty=float(row.get("filled_volume") or 0) * self._credentials.contract_size,
             avg_price=float(row.get("price") or 0),
             status=_STATUS.get(str(row.get("state") or ""), "submitted"),
             raw=row,

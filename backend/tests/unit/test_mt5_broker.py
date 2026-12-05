@@ -9,7 +9,7 @@ from brokers.mt5 import Mt5Broker, Mt5Credentials
 
 from engine.execution import BrokerError, OrderIntent, OrderType
 
-CREDS = Mt5Credentials(symbol_suffix="rfd")
+CREDS = Mt5Credentials(symbol_suffix="rfd", contract_size=1.0)
 
 
 def make_broker(
@@ -137,3 +137,30 @@ def test_get_by_comment_cancel_and_missing() -> None:
     assert broker.cancel_order(symbol="EURUSD", order_id="7") is True
     assert calls[0] == "/order"
     assert calls[-1] == "/order"
+
+
+def test_contract_size_converts_lots_to_units() -> None:
+    captured: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/order":
+            captured.update(__import__("json").loads(request.content))
+            return httpx.Response(
+                200,
+                json={
+                    "ticket": 1,
+                    "status": "submitted",
+                    "price": 1.08,
+                    "volume": 0.5,
+                    "retcode": 10009,
+                },
+            )
+        return httpx.Response(200, json=[])
+
+    client = httpx.Client(base_url="http://bridge", transport=httpx.MockTransport(handler))
+    broker = Mt5Broker(Mt5Credentials(contract_size=100_000.0), client=client)
+    order = broker.place_order(
+        OrderIntent(client_order_id="q", symbol="EURUSD", side="buy", qty=50_000)
+    )
+    assert captured["volume"] == pytest.approx(0.5)
+    assert order.qty == pytest.approx(50_000)

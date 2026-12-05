@@ -220,7 +220,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             enqueue = run_optimization_job
         optimization_service = build_optimization_service(resolved, engine, enqueue=enqueue)
         live_broker: ExecutionBroker | None = None
-        if resolved.live_broker == "tbank" and resolved.tbank_token is not None:
+        if resolved.live_broker == "mt5":
+            from brokers.mt5 import Mt5Broker, Mt5Credentials
+
+            live_broker = Mt5Broker(
+                Mt5Credentials(
+                    base_url=resolved.mt5_bridge_url,
+                    symbol_prefix=resolved.mt5_symbol_prefix,
+                    symbol_suffix=resolved.mt5_symbol_suffix,
+                    contract_size=resolved.mt5_contract_size,
+                )
+            )
+        elif resolved.live_broker == "tbank" and resolved.tbank_token is not None:
             live_broker = TbankBroker(
                 TbankCredentials(
                     token=resolved.tbank_token.get_secret_value(),

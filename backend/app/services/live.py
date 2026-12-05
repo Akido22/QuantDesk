@@ -210,6 +210,8 @@ class LiveTradingService:
     def _environment(self) -> str:
         if self._broker is not None and self._broker.name == "tbank":
             return "sandbox" if self._settings.tbank_sandbox else "production"
+        if self._broker is not None and self._broker.name == "mt5":
+            return "bridge"
         return "testnet" if self._settings.bybit_testnet else "mainnet"
 
     # -- broker reads -------------------------------------------------------
