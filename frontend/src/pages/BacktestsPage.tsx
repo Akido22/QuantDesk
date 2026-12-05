@@ -3,11 +3,13 @@ import { Link, useNavigate } from "react-router-dom";
 
 import type { BacktestRequest, BacktestListItem } from "../api/backtests";
 import type { Timeframe } from "../api/market";
+import { ComparisonEquityChart } from "../components/ComparisonEquityChart";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import {
   useBacktestComparison,
+  useComparisonEquity,
   useBacktestRuns,
   useRunBacktest,
 } from "../hooks/useBacktests";
@@ -60,6 +62,7 @@ export function BacktestsPage() {
   }, [funded, instrumentId]);
 
   const comparison = useBacktestComparison(selected);
+  const comparisonEquity = useComparisonEquity(selected);
 
   const handleRun = (): void => {
     if (instrumentId === null) {
@@ -335,6 +338,7 @@ export function BacktestsPage() {
       {comparison.data !== undefined && comparison.data.length >= 2 && (
         <Card>
           <h2 className="text-base font-semibold text-white">{t("backtests.compare.title")}</h2>
+          <ComparisonEquityChart series={comparisonEquity.data ?? []} />
           <table className="mt-3 w-full text-left text-sm">
             <thead className="text-[11px] uppercase tracking-wider text-mist-400">
               <tr>

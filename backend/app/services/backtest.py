@@ -243,6 +243,20 @@ class BacktestService:
         payload = json.loads(path.read_text(encoding="utf-8"))
         return cast(dict[str, Any], payload)
 
+    def compare_equity(self, run_ids: list[int]) -> list[dict[str, Any]]:
+        series: list[dict[str, Any]] = []
+        for run_id in run_ids[:5]:
+            report = self.report(run_id)
+            series.append(
+                {
+                    "run_id": run_id,
+                    "strategy_key": report.get("strategy_key"),
+                    "initial_cash": (report.get("metrics") or {}).get("initial_cash"),
+                    "equity": report.get("equity") or [],
+                }
+            )
+        return series
+
     def compare(self, run_ids: list[int]) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []
         for run_id in run_ids:

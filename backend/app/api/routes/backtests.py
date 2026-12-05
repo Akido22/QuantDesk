@@ -63,6 +63,21 @@ def compare_backtests(
 
 
 @router.get(
+    "/backtests/compare/equity",
+    response_model=list[dict[str, Any]],
+    summary="Equity series of several runs for overlay",
+    responses={401: {"description": "Missing token"}, 404: {"description": "Unknown run"}},
+)
+def compare_equity(
+    service: BacktestServiceDep,
+    _user: CurrentUser,
+    ids: str = Query(description="Comma-separated run ids, e.g. `1,2`"),
+) -> list[dict[str, Any]]:
+    run_ids = [int(part) for part in ids.split(",") if part.strip()]
+    return service.compare_equity(run_ids)
+
+
+@router.get(
     "/backtests/{run_id}",
     response_model=dict[str, Any],
     summary="Full report of a run: metrics, equity, trades, fills",

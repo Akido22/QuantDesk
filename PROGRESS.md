@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    441 passed (coverage 90%)
+pytest                                    442 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -318,6 +318,13 @@ Mainnet-ключи не используются, ордера на mainnet не
 - UI: кнопка «PDF-отчёт» рядом с CSV на странице отчёта.
 - Тесты: unit-рендер (`%PDF`, размер) и API-экспорт; 441 passed, mypy 169, ruff чисто.
 
+### 22. Наложение эквити в сравнении бэктестов
+
+- `GET /backtests/compare/equity?ids=...` — до 5 серий `{run_id, strategy_key, equity}`.
+- `ComparisonEquityChart` (lightweight-charts): нормализация каждой серии в % от первой точки.
+- API-клиент/hook `useComparisonEquity`; график вставлен в блок сравнения `/backtests`.
+- Тест API: два прогона → две непустые серии; 442 passed, mypy 169, ruff чисто, build зелёный.
+
 ## В работе
 
 - M7 закрыт с исключениями (ADR-015). Huey, лимиты, лимитные ордера, backtest- и paper-шорты
@@ -336,7 +343,7 @@ Mainnet-ключи не используются, ордера на mainnet не
   могут отличаться на первых барах; сравнение корректно только на одинаковой истории (ADR-006).
 - **API синхронный для бэктестов** (≤ 20 инструментов, ≤ 5 лет); оптимизация — фоновая, но
   живёт в потоке API: рестарт теряет незавершённое задание (перенос в huey — перед M6).
-- **Сравнение в UI — таблица метрик**, без наложения эквити; PDF-экспорта нет.
+- **Сравнение в UI:** таблица метрик + наложение эквити (нормализовано в %); PDF-отчёт есть.
 - **M4-ограничения:** grid ≤ 5000, воркеров ≤ 8, период ≤ 5 лет; Optuna без pruning;
   random-кандидаты общие для всех окон; эквити отдельных попыток не хранится (только метрики
   и CSV); multiple testing — оценка `sqrt(2 ln N)`, а не полноценный Deflated Sharpe.

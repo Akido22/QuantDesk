@@ -4,11 +4,18 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import {
   downloadTradesCsv,
   fetchBacktestComparison,
+  fetchComparisonEquity,
   fetchBacktestReport,
   fetchBacktestRuns,
   runBacktest,
 } from "../api/backtests";
-import type { BacktestListItem, BacktestReport, BacktestRequest, BacktestRun } from "../api/backtests";
+import type {
+  BacktestListItem,
+  BacktestReport,
+  BacktestRequest,
+  BacktestRun,
+  ComparisonEquity,
+} from "../api/backtests";
 
 export function useBacktestRuns(limit = 50): UseQueryResult<BacktestListItem[]> {
   return useQuery<BacktestListItem[]>({
@@ -48,4 +55,14 @@ export function useRunBacktest() {
 
 export function useDownloadTrades() {
   return useMutation<Blob, Error, number>({ mutationFn: downloadTradesCsv });
+}
+
+
+export function useComparisonEquity(ids: number[]): UseQueryResult<ComparisonEquity[]> {
+  return useQuery<ComparisonEquity[]>({
+    queryKey: ["backtest-equity", ids.join(",")],
+    queryFn: () => fetchComparisonEquity(ids),
+    enabled: ids.length >= 2,
+    staleTime: 60_000,
+  });
 }

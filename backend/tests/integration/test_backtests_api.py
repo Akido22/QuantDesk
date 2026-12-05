@@ -272,3 +272,23 @@ def test_report_pdf_export(backtest_client: TestClient, auth_headers: dict[str, 
     assert response.headers["content-type"].startswith("application/pdf")
     assert response.content.startswith(b"%PDF")
     assert "backtest-" in response.headers["content-disposition"]
+
+
+def test_comparison_equity_series(
+    backtest_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    instrument_id = sber_id(backtest_client, auth_headers)
+    first = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(instrument_id)
+    ).json()
+    second = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(instrument_id)
+    ).json()
+    response = backtest_client.get(
+        f"/api/v1/backtests/compare/equity?ids={first['run_id']},{second['run_id']}",
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
+    series = response.json()
+    assert [item["run_id"] for item in series] == [first["run_id"], second["run_id"]]
+    assert all(len(item["equity"]) > 1 for item in series)

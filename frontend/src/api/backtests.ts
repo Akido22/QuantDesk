@@ -127,3 +127,15 @@ export function downloadTradesCsv(runId: number): Promise<Blob> {
 export function fetchBacktestPdf(runId: number): Promise<Blob> {
   return apiDownload(`/backtests/${runId}/export.pdf`);
 }
+
+
+export interface ComparisonEquity {
+  run_id: number;
+  strategy_key: string | null;
+  initial_cash: number | null;
+  equity: EquityPoint[];
+}
+
+export function fetchComparisonEquity(ids: number[]): Promise<ComparisonEquity[]> {
+  return apiRequest<ComparisonEquity[]>(`/backtests/compare/equity?ids=${ids.join(",")}`);
+}
