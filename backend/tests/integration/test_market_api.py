@@ -66,10 +66,10 @@ def test_instruments_expose_sources_priority_and_depth(
     assert set(instruments) == {"MOEX:SBER", "YF:AAPL", "YF:EURUSD=X", "BINANCE:BTCUSDT"}
 
     sber = instruments["MOEX:SBER"]
-    assert [source["provider"] for source in sber["sources"]] == ["moex_iss", "yahoo"]
+    assert [source["provider"] for source in sber["sources"]] == ["tbank", "moex_iss", "yahoo"]
     assert sber["sources"][0]["is_primary"] is True
     assert sber["sources"][0]["priority"] < sber["sources"][1]["priority"]
-    assert sber["sources"][0]["history_from"] == "2013-01-01"
+    assert sber["sources"][0]["history_from"] == "2020-01-01"
     assert sber["depth"]["bars"] == 0
     assert sber["missing_percent"] == 0.0
     assert sber["is_delayed"] is False
