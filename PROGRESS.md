@@ -369,7 +369,14 @@ Mainnet-ключи не используются, ордера на mainnet не
   в git) → шаблоны `/data/`, `/logs/`, `/backups/`; ruff format; pin pytest/ruff/mypy;
   фильтр DeprecationWarning от opentelemetry (FastAPI).
 - CI-шаги mypy/pytest печатают ошибки аннотациями — быстрее диагностировать.
-- **Не сделано:** e2e-job в CI (локально пройден); репозиторий публичный — при желании сделать private.
+- **E2E в CI:** отдельный job зелёный; репозиторий публичный — при желании сделать private.
+
+### 28. E2E в CI
+
+- Отдельный job `e2e (Playwright Firefox)` на ubuntu: Python 3.12 + Node 22, seed demo-баров,
+  Firefox, сборка `dist`, API на :8000, статический UI на :5173, `npm run e2e`.
+- Артефакты `frontend/test-results/`, `api.log`, `ui.log` загружаются при падении.
+- CI run #7 (commit `d193ed3`): backend, frontend и e2e — **все success**.
 
 ## В работе
 
