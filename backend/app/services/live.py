@@ -131,6 +131,7 @@ class LiveTradingService:
             "stream_configured": self._stream is not None,
             "stream_running": bool(getattr(self._stream, "running", False)),
             "arm_ttl_seconds": self._settings.live_arm_ttl_seconds,
+            "allow_shorts": bool(self._settings.live_allow_shorts),
         }
 
     def preflight(self, actor: str) -> dict[str, Any]:
@@ -241,6 +242,19 @@ class LiveTradingService:
         position = next(
             (item for item in positions if item.symbol.upper() == request.symbol.upper()), None
         )
+        signed_qty = 0.0
+        if position is not None:
+            signed_qty = position.qty if position.side == "buy" else -position.qty
+        allow_shorts = bool(self._settings.live_allow_shorts)
+        if (
+            request.side == "sell"
+            and allow_shorts
+            and broker.name != "mt5"
+            and request.qty > max(signed_qty, 0.0) + 1e-9
+        ):
+            raise LiveTradingError(
+                f"shorting is not supported by {broker.name}; only MT5 can open shorts"
+            )
         price = request.price or broker.get_price(request.symbol)
         decision = self._risk.evaluate(
             side=request.side,
@@ -248,13 +262,14 @@ class LiveTradingService:
             price=price,
             stop=request.stop,
             limits=self._risk_limits(),
+            allow_shorts=allow_shorts,
             state=RiskState(
                 equity=balance.equity,
                 cash=balance.available,
                 daily_pnl=0.0,
                 open_positions=len(positions),
                 gross_exposure=gross,
-                position_qty=0.0 if position is None else abs(position.qty),
+                position_qty=signed_qty,
                 position_avg_price=0.0 if position is None else position.avg_price,
             ),
         )

@@ -15,6 +15,7 @@ from app.services.live import (
     LiveOrderRequest,
     LiveRiskBlockedError,
     LiveTradingDisabledError,
+    LiveTradingError,
     LiveTradingService,
 )
 from engine.execution import (
@@ -335,3 +336,32 @@ def test_stream_starts_on_enable_and_updates_orders_and_fills(
 
     service.disable(actor="admin@test")
     assert stream.stopped == 1
+
+
+def test_live_short_is_allowed_only_on_mt5(
+    live_service: tuple[LiveTradingService, FakeBroker]
+) -> None:
+    service, broker = live_service
+    broker.name = "mt5"
+    service._settings.live_allow_shorts = True
+    arm_and_enable(service)
+    order = service.place_order(
+        LiveOrderRequest(symbol="EURUSD", side="sell", qty=1),
+        actor="admin@test",
+    )
+    assert order["status"] == "submitted"
+    assert broker.orders[-1].side == "sell"
+
+
+def test_live_short_is_rejected_on_spot_broker(
+    live_service: tuple[LiveTradingService, FakeBroker]
+) -> None:
+    service, broker = live_service
+    broker.name = "bybit"
+    service._settings.live_allow_shorts = True
+    arm_and_enable(service)
+    with pytest.raises(LiveTradingError, match="shorting is not supported"):
+        service.place_order(
+            LiveOrderRequest(symbol="BTCUSDT", side="sell", qty=1),
+            actor="admin@test",
+        )

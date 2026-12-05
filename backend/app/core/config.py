@@ -115,6 +115,8 @@ class Settings(BaseSettings):
 
     #: Lifetime of the arm token issued between preflight and the final confirm.
     live_arm_ttl_seconds: int = Field(default=120, ge=30, le=900)
+    #: Allow opening shorts on brokers that support them (MT5).
+    live_allow_shorts: bool = False
 
     # -- MCP server (M7) ------------------------------------------------------
     mcp_api_key: SecretStr | None = None

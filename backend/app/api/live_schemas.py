@@ -42,6 +42,7 @@ class LiveStatusOut(BaseModel):
     balance: dict[str, Any] | None
     confirm_phrase: str
     arm_ttl_seconds: int
+    allow_shorts: bool = False
 
 
 class PreflightOut(BaseModel):

@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    443 passed (coverage 90%)
+pytest                                    445 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -333,6 +333,15 @@ Mainnet-ключи не используются, ордера на mainnet не
 - `environment` для MT5 — `bridge`; UI показывает брокера `mt5`.
 - Тест: 50 000 единиц → 0.5 лота в запросе и 50 000 в ответе; 443 passed, mypy 169.
 - **Не проверено вживую:** demo-ордер при закрытом рынке (повторить в сессию).
+
+### 24. Live-шорты (ADR-021)
+
+- `QUANTDESK_LIVE_ALLOW_SHORTS` (default false); статус live отдаёт флаг.
+- Live-риск получает знаковую `position_qty`; closing/opening делит risk-engine.
+- Разрешено только на MT5 (`broker.name == mt5`); Bybit spot/T-Bank → `LiveTradingError`
+  при попытке шорта, закрытие лонга работает.
+- Тесты: MT5 SELL без позиции принят; Bybit SELL сверх лонга отклонён; 445 passed.
+- **Не проверено вживую:** demo-ордер при закрытом рынке и реальный short на MT5.
 
 ## В работе
 
