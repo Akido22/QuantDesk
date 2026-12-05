@@ -51,8 +51,7 @@ jobs:
           python -m pytest --cov --cov-report=term-missing *> pytest.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
-            Select-String -Path pytest.log -Pattern '^(FAILED|ERROR)|AssertionError|Error:' |
-              ForEach-Object { Write-Output "::error::$($_.Line)" }
+            Get-Content pytest.log -Tail 25 | ForEach-Object { Write-Output "::error::$_" }
             exit $code
           }
 
