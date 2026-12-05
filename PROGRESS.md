@@ -384,7 +384,7 @@ Mainnet-ключи не используются, ордера на mainnet не
   primary), MOEX ISS — fallback; без токена цепочка автоматически идёт на MOEX.
 - Live: SBER 1h за 30 дней — **577 баров через tbank**, fallback не понадобился.
 - Alfa не подключаем: официального стабильного API нет, web-эндпоинты не используем.
-- Тесты: 16 targeted (migrations + provider); полный suite — CI.
+- Тесты: полный CI-прогон **446 passed**, e2e и frontend зелёные (run 47510354112).
 
 ## В работе
 
