@@ -39,10 +39,10 @@ jobs:
         shell: pwsh
         run: |
           python -m mypy *> mypy.log
-           = 
-          if ( -ne 0) {
-            Get-Content mypy.log | ForEach-Object { Write-Host ::error:: }
-            exit 
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content mypy.log | ForEach-Object { Write-Output "::error::$_" }
+            exit $code
           }
 
       - name: Pytest
