@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    445 passed (coverage 90%)
+pytest                                    446 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -375,6 +375,16 @@ Mainnet-ключи не используются, ордера на mainnet не
   Firefox, сборка `dist`, API на :8000, статический UI на :5173, `npm run e2e`.
 - Артефакты `frontend/test-results/`, `api.log`, `ui.log` загружаются при падении.
 - CI run #7 (commit `d193ed3`): backend, frontend и e2e — **все success**.
+
+### 29. T-Bank как основной источник данных RU-акций (ADR-023)
+
+- Новый провайдер `tbank`: `InstrumentsService/Shares` (ticker → FIGI) и
+  `MarketDataService/GetCandles` с пагинацией; 9 таймфреймов.
+- Миграция `0009_tbank_market_data`: все `MOEX:*` получают source `tbank` (priority 5,
+  primary), MOEX ISS — fallback; без токена цепочка автоматически идёт на MOEX.
+- Live: SBER 1h за 30 дней — **577 баров через tbank**, fallback не понадобился.
+- Alfa не подключаем: официального стабильного API нет, web-эндпоинты не используем.
+- Тесты: 16 targeted (migrations + provider); полный suite — CI.
 
 ## В работе
 

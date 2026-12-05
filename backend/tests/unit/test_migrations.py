@@ -25,6 +25,7 @@ EXPECTED_VERSIONS = [
     "0006_m5_paper_risk",
     "0007_m6_live_orders",
     "0008_m6_fill_exec_ids",
+    "0009_tbank_market_data",
 ]
 
 EXPECTED_TABLES = {

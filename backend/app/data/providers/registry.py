@@ -14,6 +14,7 @@ from app.data.providers.base import MarketDataProvider, ProviderInfo
 from app.data.providers.binance import BinanceProvider
 from app.data.providers.moex_iss import MoexIssProvider
 from app.data.providers.mt5 import Mt5BridgeProvider
+from app.data.providers.tbank import TbankProvider
 from app.data.providers.yahoo import YahooProvider
 
 #: Implemented in M1.
@@ -23,7 +24,7 @@ DECLARED_ONLY: tuple[str, ...] = ("oanda", "bybit", "ccxt")
 
 
 def build_providers(settings: Settings) -> dict[str, MarketDataProvider]:
-    return {
+    providers: dict[str, MarketDataProvider] = {
         "moex_iss": MoexIssProvider(
             timeout_seconds=settings.provider_timeout_seconds,
             max_retries=settings.provider_max_retries,
@@ -39,6 +40,14 @@ def build_providers(settings: Settings) -> dict[str, MarketDataProvider]:
         ),
         "mt5": Mt5BridgeProvider(bridge_url=settings.mt5_bridge_url),
     }
+    if settings.tbank_token is not None:
+        providers["tbank"] = TbankProvider(
+            settings.tbank_token.get_secret_value(),
+            timeout_seconds=settings.provider_timeout_seconds,
+            max_retries=settings.provider_max_retries,
+            verify_tls=settings.tbank_verify_tls,
+        )
+    return providers
 
 
 class ProviderRegistry:

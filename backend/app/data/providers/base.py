@@ -130,5 +130,46 @@ class HttpProvider:
         msg = "retries exhausted"
         raise ProviderUnavailableError(self.provider_id, msg, retryable=True) from last_error
 
+    def post_json(
+        self,
+        path: str,
+        body: dict[str, object],
+        *,
+        allow_404: bool = False,
+    ) -> object:
+        """POST JSON with the same retry policy as :meth:`get_json`."""
+        last_error: Exception | None = None
+        for attempt in range(self._max_retries + 1):
+            try:
+                response = self._client.post(f"{self._base_url}{path}", json=body)
+            except httpx.TransportError as exc:
+                last_error = exc
+                if attempt < self._max_retries:
+                    self._sleep(attempt)
+                    continue
+                msg = f"transport error: {type(exc).__name__}"
+                raise ProviderUnavailableError(self.provider_id, msg, retryable=True) from exc
+
+            if response.status_code == 404 and allow_404:
+                return None
+            if response.status_code == 429 or response.status_code >= 500:
+                last_error = ProviderUnavailableError(
+                    self.provider_id, f"HTTP {response.status_code}", retryable=True
+                )
+                if attempt < self._max_retries:
+                    self._sleep(attempt)
+                    continue
+                raise ProviderUnavailableError(
+                    self.provider_id, f"HTTP {response.status_code}", retryable=True
+                )
+            if response.status_code >= 400:
+                raise SymbolNotSupportedError(
+                    self.provider_id, f"HTTP {response.status_code} for {path}"
+                )
+            return response.json()
+
+        msg = "retries exhausted"
+        raise ProviderUnavailableError(self.provider_id, msg, retryable=True) from last_error
+
     def _sleep(self, attempt: int) -> None:
         time.sleep(min(0.5 * (2**attempt), 4.0))
