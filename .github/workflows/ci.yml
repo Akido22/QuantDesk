@@ -46,7 +46,15 @@ jobs:
           }
 
       - name: Pytest
-        run: python -m pytest --cov --cov-report=term-missing
+        shell: pwsh
+        run: |
+          python -m pytest --cov --cov-report=term-missing *> pytest.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Select-String -Path pytest.log -Pattern '^(FAILED|ERROR)|AssertionError|Error:' |
+              ForEach-Object { Write-Output "::error::$($_.Line)" }
+            exit $code
+          }
 
       - name: Worker/engine/SDK/bridge/scripts import smoke test
         run: python -c "import app.main, worker.consumer, engine, sdk, mt5_bridge.main, mcp_server.server, scripts.discover_universe, scripts.ingest_universe"
