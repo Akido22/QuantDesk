@@ -36,7 +36,14 @@ jobs:
         run: python -m ruff format --check .
 
       - name: Mypy (strict)
-        run: python -m mypy
+        shell: pwsh
+        run: |
+          python -m mypy *> mypy.log
+           = 
+          if ( -ne 0) {
+            Get-Content mypy.log | ForEach-Object { Write-Host ::error:: }
+            exit 
+          }
 
       - name: Pytest
         run: python -m pytest --cov --cov-report=term-missing
