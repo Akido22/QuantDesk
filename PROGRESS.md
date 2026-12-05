@@ -292,6 +292,16 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Тесты: шорт −10 и покрытие; SELL без флага блокируется.
 - **Не сделано:** live-шорты (Bybit spot/T-Bank/MT5), borrow fee/ликвидация, UI-бейдж short.
 
+### 19. Git + CI
+
+- `git init`, initial commit `9810f03` (269 файлов); `.env`, `data/`, `logs/`, `.venv`,
+  `node_modules`, e2e-артефакты исключены.
+- CI (`.github/workflows/ci.yml`): Windows backend — ruff/format/mypy/pytest + import smoke
+  (включая `mcp_server`), Ubuntu frontend — typecheck/build.
+- `requirements.txt` дополнен `mcp`; `pytest` расширен до `<10`; `requirements-dev` ставит MCP.
+- Локальные проверки: 439 passed, mypy 167, ruff чисто, frontend build; дерево чистое.
+- **Не сделано:** remote и первый прогон GitHub Actions (нужен репозиторий на GitHub).
+
 ## В работе
 
 - M7 закрыт с исключениями (ADR-015). Huey, лимиты, лимитные ордера, backtest- и paper-шорты
@@ -322,7 +332,8 @@ Mainnet-ключи не используются, ордера на mainnet не
   показывает `telegram`. Токен был прислан в чат — **рекомендуется перевыпустить** у @BotFather
   (после этого обновить `.env`).
 - **e2e-тест написан**, но Chromium в этой среде падает; unit-тестов фронтенда нет. UI проверен через HTTP, сборку и бандл.
-- **CI не запускался** (git-репозиторий не инициализирован).
+- **CI:** git-репозиторий инициализирован (initial commit `9810f03`), workflow обновлён под
+  `mcp`/pytest 9; удалённый CI ещё не запускался — нет remote.
 - MOEX TLS в этой сети — только с `QUANTDESK_MOEX_VERIFY_TLS=false`; MT5-терминала нет.
 
 ## Дальше
