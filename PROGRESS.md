@@ -299,7 +299,8 @@ Mainnet-ключи не используются, ордера на mainnet не
   (включая `mcp_server`), Ubuntu frontend — typecheck/build.
 - `requirements.txt` дополнен `mcp`; `pytest` расширен до `<10`; `requirements-dev` ставит MCP.
 - Локальные проверки: 439 passed, mypy 167, ruff чисто, frontend build; дерево чистое.
-- **Не сделано:** remote и первый прогон GitHub Actions (нужен репозиторий на GitHub).
+- Remote: `github.com/Akido22/QuantDesk`; первый CI-прогон **зелёный** (backend Windows +
+  frontend Ubuntu), run #6.
 
 ### 20. Frontend unit-тесты
 
@@ -359,6 +360,17 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Логи `logs/dev-*.log`, Ctrl+C гасит детей; проверено: `/healthz` 200, `/login` 200.
 - Для машин с SRP: первый `run_dev.ps1` нужен только для `.venv`/`node_modules`.
 
+### 27. GitHub remote и первый зелёный CI
+
+- Remote: `https://github.com/Akido22/QuantDesk`, ветка `main`, push выполнен.
+- CI run #6: **success** — backend (ruff, format, mypy, 445 pytest, import smoke) и frontend
+  (typecheck, 11 unit, build).
+- По пути исправлено: `.gitignore` `data/` скрывал пакет `backend/app/data` (14 файлов не были
+  в git) → шаблоны `/data/`, `/logs/`, `/backups/`; ruff format; pin pytest/ruff/mypy;
+  фильтр DeprecationWarning от opentelemetry (FastAPI).
+- CI-шаги mypy/pytest печатают ошибки аннотациями — быстрее диагностировать.
+- **Не сделано:** e2e-job в CI (локально пройден); репозиторий публичный — при желании сделать private.
+
 ## В работе
 
 - M7 закрыт с исключениями (ADR-015). Huey, лимиты, лимитные ордера, backtest- и paper-шорты
@@ -388,8 +400,8 @@ Mainnet-ключи не используются, ордера на mainnet не
 - **Telegram работает**: `chat_id` задан, `sendMessage` вернул `ok`, `notifications/status`
   показывает `telegram`. Владелец решил **оставить текущий токен** (2026-12-05); риск принят.
 - **e2e Playwright пройден** (Firefox, `scripts/e2e_serve.py` + API). Frontend unit-тесты: 11.
-- **CI:** git-репозиторий инициализирован (initial commit `9810f03`), workflow обновлён под
-  `mcp`/pytest 9; удалённый CI ещё не запускался — нет remote.
+- **CI:** remote `github.com/Akido22/QuantDesk`, первый прогон зелёный: ruff/format/mypy/pytest
+  + import smoke (Windows) и typecheck/unit/build (Ubuntu).
 - MOEX TLS в этой сети — только с `QUANTDESK_MOEX_VERIFY_TLS=false` (корпоративный корень
   не в OS-store, CA не найден). MT5-терминал есть (MetaQuotes-Demo), demo-смоук ждёт сессии.
 
