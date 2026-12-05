@@ -302,6 +302,14 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Локальные проверки: 439 passed, mypy 167, ruff чисто, frontend build; дерево чистое.
 - **Не сделано:** remote и первый прогон GitHub Actions (нужен репозиторий на GitHub).
 
+### 20. Frontend unit-тесты
+
+- Vitest 5 + jsdom + Testing Library; `src/test/setup.ts`, `vitest.config.ts`.
+- 11 тестов: API-клиент (токен, JSON, ApiError, download), паритет ключей RU/EN,
+  Badge tone/default.
+- `npm run test:unit` добавлен в CI frontend job; локально запускался `vitest.mjs`.
+- Backend 439 passed, frontend 11 passed, mypy 167, ruff чисто.
+
 ## В работе
 
 - M7 закрыт с исключениями (ADR-015). Huey, лимиты, лимитные ордера, backtest- и paper-шорты
@@ -331,7 +339,7 @@ Mainnet-ключи не используются, ордера на mainnet не
 - **Telegram работает**: `chat_id` задан, `sendMessage` вернул `ok`, `notifications/status`
   показывает `telegram`. Токен был прислан в чат — **рекомендуется перевыпустить** у @BotFather
   (после этого обновить `.env`).
-- **e2e-тест написан**, но Chromium в этой среде падает; unit-тестов фронтенда нет. UI проверен через HTTP, сборку и бандл.
+- **e2e-тест написан**, но Chromium в этой среде падает. Frontend unit-тесты: 11 (Vitest + Testing Library).
 - **CI:** git-репозиторий инициализирован (initial commit `9810f03`), workflow обновлён под
   `mcp`/pytest 9; удалённый CI ещё не запускался — нет remote.
 - MOEX TLS в этой сети — только с `QUANTDESK_MOEX_VERIFY_TLS=false`; MT5-терминала нет.
