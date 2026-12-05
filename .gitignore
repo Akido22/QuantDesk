@@ -1,0 +1,41 @@
+# секреты
+.env
+.env.*
+!\.env.example
+!frontend/.env.example
+
+# данные и логи
+data/
+logs/
+backups/
+*.db
+*.db-wal
+*.db-shm
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# node
+node_modules/
+dist/
+.vite/
+
+# система
+.DS_Store
+Thumbs.db
+
+# playwright / e2e artifacts
+test-results/
+playwright-report/
+blob-report/
+frontend/.env
+.coverage.*
+coverage/

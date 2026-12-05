@@ -1,0 +1,26 @@
+"""Aggregated `/api/v1` router."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from app.api.routes import (
+    auth,
+    backtests,
+    live,
+    market,
+    optimizations,
+    paper,
+    signals,
+    status,
+)
+
+api_router = APIRouter(prefix="/api/v1")
+api_router.include_router(auth.router)
+api_router.include_router(status.router)
+api_router.include_router(market.router)
+api_router.include_router(signals.router)
+api_router.include_router(backtests.router)
+api_router.include_router(optimizations.router)
+api_router.include_router(paper.router)
+api_router.include_router(live.router)

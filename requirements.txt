@@ -1,0 +1,42 @@
+# Runtime dependencies of the `app` and `worker` processes.
+# Choices and rationale: docs/adr/ADR-001-stack.md
+
+# HTTP API + WS hub (SPEC §11)
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.32,<1.0
+
+# Settings from .env + request/response schemas (SPEC §11: Pydantic v2)
+pydantic>=2.9,<3.0
+pydantic-settings>=2.6,<3.0
+
+# SQLite transaction layer; SQL lives in app/repositories only (SPEC §11)
+SQLAlchemy>=2.0.36,<3.0
+
+# JWT access tokens (SPEC §7, FR-13)
+PyJWT>=2.9,<3.0
+
+# Argon2id password hashing (SPEC §7 "Argon2id для паролей")
+argon2-cffi>=23.1,<26.0
+
+# Background tasks without Redis (SPEC §3 Р7, §11)
+huey>=2.5,<3.0
+
+# Provider adapters call HTTP APIs (MOEX ISS, Yahoo, Binance, mt5_bridge).
+httpx>=0.27,<1.0
+
+# Market data: columnar storage + query engine + indicators (SPEC §9, §11).
+pyarrow>=17,<27
+duckdb>=1.1,<3.0
+polars>=1.9,<3.0
+# Iterative indicators (Ichimoku shifts, Supertrend state machine) on numpy.
+numpy>=2.0,<3.0
+
+# Windows has no system tz database; pyarrow needs it to materialise
+# `timestamp[ms, tz=UTC]` values into Python datetimes.
+tzdata>=2024.1
+
+# Walk-forward optimization: TPE sampler and study accounting (SPEC FR-6).
+optuna>=4.0,<6.0
+
+# MCP server (M7): Streamable HTTP tools, pinned to the v1 FastMCP API.
+mcp>=1.30,<2.0

@@ -1,0 +1,350 @@
+# PROGRESS — состояние проекта
+
+> Обновляется в конце каждой сессии. Читается в начале каждой сессии.
+> Формат: только факты. «Сделано» — то, что реально работает и проверено.
+
+## Сейчас
+
+- **Этап:** M7 закрыт с исключениями (ADR-015); M6.1 — T-Bank готов, ALOR ждёт client_id
+- **Последняя сессия:** 2026-12-01
+
+## Сделано
+
+### 1. Event-driven ядро (`engine/`)
+
+| Модуль | Что внутри |
+|---|---|
+| `events.py` | `BarEvent`, `OrderEvent`, `FillEvent`; `EventQueue` с детерминированным ключом `(ts, kind, sequence)` |
+| `costs.py` | комиссия в б.п. (+ минимум), половина спреда на сторону, проскальзывание всегда против сделки |
+| `portfolio.py` | кэш, позиции, реализованный P&L, сделки; деньги — float в аналитическом слое |
+| `broker.py` | market-ордера, вход на следующем открытии, стоп/тейк внутри бара с гэпами, частичное исполнение по `bar.volume × participation` (IOC) |
+| `metrics.py` | 13+ метрик на дневной эквити, max DD и его длительность/восстановление, гистограмма P&L |
+| `backtest.py` | движок: таймлайн `(ts, instrument_id)`, векторные сигналы на инструмент, сайзинг, отчёт, `result_hash` |
+
+Ключевые инварианты: сигнал на закрытии бара → исполнение на открытии следующего (нет look-ahead);
+стоп при гэпе исполняется по худшей из цен (`min(open, stop)`); повторный прогон даёт тот же
+`result_hash`; pending-ордер без следующего бара отменяется.
+
+### 2. Отчёт, история, сравнение
+
+- `runs` заполняется на каждый прогон: `params`, `period_start/end`, `status`, `metrics`,
+  `report_path`, `started_at/finished_at`.
+- Отчёт — `data/reports/backtest-<id>.json`: конфиг, метрики, эквити (по баровым точкам),
+  просадка (считается в UI), сделки, филлы, гистограмма P&L, `result_hash`, длительность.
+- API: `POST /backtests`, `GET /backtests`, `GET /backtests/compare?ids=`, `GET /backtests/{id}`,
+  `GET /backtests/{id}/export.csv` (сделки, CSV).
+- UI `/backtests`: форма (стратегия, инструмент, ТФ, период, капитал, комиссия/спред/проскальзывание),
+  список прогонов, сравнение двух отмеченных. `/backtests/{id}`: 12 метрик, график эквити + просадки
+  (lightweight-charts, две панели), таблица сделок, кнопка CSV.
+
+### 3. Переиспользование стратегий
+
+Бэктест принимает те же объекты `BaseStrategy`, что и скринер (M2): одна логика, один источник
+правды. Контракт выделен протоколом `StrategyLike`; вынос в `sdk/` — задача M4/M7 (ADR-005).
+
+### 4. Тесты и проверки
+
+- `pytest`: **303 passed**, покрытие строк **90%**; 26 новых тестов M3: 14 на ядро (next-open,
+  take/stop с гэпом, частичное исполнение, max holding, издержки, sell-игнор, метрики, очередь,
+  воспроизводимость, скорость 3000 баров) + 12 интеграционных на API (отчёт, история, сравнение,
+  CSV, 400/404/401, OpenAPI).
+- `ruff check` / `ruff format --check` — чисто; `mypy` strict — 117 файлов, 0 ошибок.
+- `scripts/smoke.py` дополнен проверкой истории бэктестов.
+
+### DoD M3 — факты приёмки
+
+| Критерий | Как проверено | Результат |
+|---|---|---|
+| Воспроизводимый бэктест | повторный прогон того же запроса | `result_hash` совпадает (в тесте и на живых данных); отчёт `backtest-6.json` — 333 точки эквити, 2 сделки, 4 филла |
+| Эквити | отчёт + график в UI | 719 точек эквити для 1h-прогона BTCUSDT, просадка на второй панели |
+| Сделки | отчёт + CSV | 5 сделок в живом прогоне, CSV с заголовком и 5 строками |
+| История и сравнение | `GET /backtests`, `compare?ids=` | 7 прогонов в БД, сравнение двух метрик работает |
+
+Живые прогоны (реальные данные, издержки 5/2/1 б.п.):
+
+```
+BTCUSDT 1d ema_cross    333 бара  2 сделки  +2.10%  DD 15.20%  Sharpe 0.19  PF 1.31   8.2 мс
+BTCUSDT 1d macd_trend   333 бара  5 сделок -17.09%  DD 33.18%  Sharpe -0.42 PF 0.60   6.3 мс
+SBER    1h ema_cross    442 бара  5 сделок  -3.29%  DD  4.24%  Sharpe -4.71 PF 0.00   6.4 мс
+SBER    1h bollinger    442 бара  8 сделок  -4.46%  DD  4.46%  Sharpe -5.16 PF 0.26   8.6 мс
+AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe 0.59  PF 1.98   6.5 мс
+```
+
+### Как проверено (факты)
+
+```
+pytest                                    439 passed (coverage 90%)
+ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
+mypy strict                               146 files, 0 errors
+npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
+scripts.smoke                             29 проверок, включая историю бэктестов
+POST /backtests (через Vite)              719 баров, 5 сделок, +0.79%, DD 5.59%, 826 мс
+GET /backtests/{id}                       719 точек эквити, 5 сделок, 10 филлов, гистограмма
+CSV                                       text/csv, 5 строк + заголовок
+сравнение                                 2 прогона, метрики рядом
+рестарт                                   прогоны и отчёты на диске, 20 файлов в data/reports
+год M1 (525 600 баров, EMA)                сигналы 0.9 с (< 5 с), event-driven 4.5 с (< 60 с)
+реальные прогоны после рефактора          6–9 мс вместо ~280 мс, хеш воспроизводится
+оптимизация: 600 random, 4 воркера        551 валидная попытка за 3.7 с, прогресс 100%
+WF BTCUSDT 1d (200/100 дней)              IS Sharpe 2.11 → OOS 1.79 (1 окно)
+отмена оптимизации                        cancelled на 2.84%, частичные trials сохранены
+Telegram                                  канал telegram, sendMessage ok (бот @aiclops_bot)
+paper buy 10 SBER @286.75                 filled, кэш 97 131.07, комиссия 1.43
+paper при max_order_notional=0            HTTP 409, rejected-ордер и причина сохранены
+risk/paper branch coverage                engine/risk 100%, services/paper 100%
+```
+
+### 7. M4.0 — подготовка к оптимизации (ADR-006)
+
+- **Векторный слой сигналов:** стратегии отдают `prepare()`/`signals()` (polars) и
+  `evaluate()` для скринера; бэктест считает сигналы один раз на инструмент, event loop только
+  исполняет филлы. AC FR-5 закрыт: год M1 — 4.5 с event-driven и 0.9 с на векторный расчёт
+  (бюджеты 60 с и 5 с).
+- **SDK:** `Timeframe`, `SignalSide`, `StrategySignal`, индикаторы, `BaseStrategy` и пять
+  стратегий перенесены в `sdk/`; backend реэкспортирует типы; тест `test_sdk_boundary` запрещает
+  импорт `app.*` из SDK.
+- **p95 списка инструментов:** TTL-кэш 5 с + инвалидация на `sync`; тест «прямой write не виден
+  до инвалидации, после — виден».
+- **Границы M4 и открытые вопросы** зафиксированы в ADR-006: шорты/лимитные ордера/свопы —
+  M5; MOEX — только TQBR. Брокеры РФ и отказ от платного US real-time уточнены в ADR-009
+  (2026-12-02): T-Bank и ALOR зарегистрированы, оба входят в M6.1.
+
+### 8. M4 — walk-forward оптимизация (ADR-007)
+
+- **Движок:** `engine/optimization.py` — rolling/anchored окна IS/OOS, objectives, агрегат OOS,
+  поправка на множественное тестирование (`sqrt(2 ln N)`, Bonferroni, IS−OOS gap).
+- **Сэмплеры:** grid (лимит 5000), seeded random, Optuna TPE (свой study на окно, ask/tell
+  батчами). Невалидные комбинации отбрасываются; OOS-кандидат обязан вмещаться в историю по
+  `required_bars` **своих** параметров, иначе окно пропускается (а не показывает фальшивый ноль).
+- **Параллелизм:** `ProcessPoolExecutor` до 8 процессов; каждая попытка сама читает silver;
+  отмена — флаг в БД, проверяется между чанками размера `workers`.
+- **Хранение:** миграция `0005` — `optimization_jobs` + `optimization_trials` (каждая попытка:
+  окно, параметры, IS-метрики; отдельная строка OOS лучшего); отчёт
+  `data/reports/optimization-<id>.json`, CSV всех попыток.
+- **API:** POST (202 + job_id), список, статус с прогрессом, отчёт, отмена, CSV.
+- **UI:** `/optimizations` — форма (сэмплер, испытания, окна, воркеры), список с прогрессом;
+  `/optimizations/{id}` — прогресс/отмена, WF-отчёт по окнам IS/OOS, агрегат, multiple testing.
+
+**DoD M4 — факты:** WF-отчёт с IS/OOS получен на реальных данных: 600 random-кандидатов на
+4 процессах → 551 валидная попытка за 3.7 с; окно BTCUSDT 1d 200/100 дней дало IS Sharpe 2.11 →
+OOS 1.79; отмена отработала на 2.84 % с сохранением частичных trials; Optuna-задание завершилось
+`done`; CSV содержит все попытки.
+
+### 9. M5 — paper-счёт и риск-движок (ADR-008)
+
+- **Схема:** миграция `0006` — денежные поля счёта (`initial_balance_minor`, `cash_minor`,
+  `day_start_equity_minor/date`), таблица `risk_limits`, paper-счёт на 100 000 USD и дефолтные
+  глобальные лимиты.
+- **Риск-движок** (`engine/risk.py`): дневной убыток, max открытых позиций, notional ордера и
+  позиции, gross exposure, leverage, риск на сделку по стопу; действия `reject`/`reduce_size`.
+  Каждая проверка — с limit/actual/action/reason.
+- **Paper-сервис** (`app/services/paper.py`): единственный путь к филлам; исполнение по последнему
+  закрытому бару с комиссией 5 б.п., long-only, деньги в минорных единицах, реализованный P&L,
+  day-start эквити, audit log. Брокерских адаптеров в пути нет — реальные запросы невозможны.
+- **API/UI:** `/paper/account|positions|orders`, `POST /paper/orders` (409 при блокировке),
+  `GET/PUT /risk/limits`; страница `/paper` — счёт, позиции, форма ордера, история, редактор
+  лимитов (admin).
+- **Архитектурный тест:** `engine.risk` импортируется только из paper-сервиса, а вызов
+  `evaluate` стоит в исходнике до создания ордера и филла.
+
+**DoD M5 — факты:** лимит блокирует ордер (живой прогон: `max_order_notional=0` → HTTP 409,
+`rejected`-ордер с причиной, audit-запись); paper не отправляет реальных запросов (в пути ордера
+нет ни одного брокерского адаптера, `live_trading_enabled=false`); 100 % покрытия ветвей для
+`engine/risk.py` и `app/services/paper.py`.
+
+### 10. M6 core — контракт исполнения и Bybit testnet (ADR-011, закрыт)
+
+- **`engine/execution.py`:** протокол `ExecutionBroker` (`health`, `get_balance`, `get_positions`,
+  `get_price`, `place_order`, `cancel_order`, `get_order`, `get_open_orders`) и типы
+  `OrderIntent/BrokerOrder/BrokerPosition/BrokerBalance`; ошибки `BrokerAuthError`,
+  `BrokerUnavailableError`.
+- **`engine/orders.py`:** машина состояний NEW→…→FILLED/CANCELED/REJECTED/EXPIRED, маппинг
+  Bybit-статусов, `OrderTracker` с запретом регрессий.
+- **`brokers/bybit.py`:** Bybit v5 REST, HMAC-подпись, testnet/mainnet, `spot|linear`, маппинг
+  `retCode` в типизированные ошибки, `get_price` через tickers; секреты не логируются.
+- **`app/services/live.py`:** master-флаг, preflight → arm → enable (фраза `ENABLE LIVE`),
+  in-memory состояние (рестарт выключает live), риск-движок перед брокером, kill switch (отмена
+  открытых ордеров + disarm), balance/positions/open orders.
+- **API:** `/live/status|preflight|arm|enable|disable|kill-switch|reconcile|balance|positions|orders`.
+- **UI `/live`:** статус и бейджи `live`/`testnet|mainnet`/`degraded`, трёхшаговый визард
+  включения, форма ордера (только при enabled), позиции/открытые ордера, кнопки reconcile,
+  kill switch и disable.
+- **Реконсиляция:** preflight и enable автоматически сверяют открытые live-ордера; результат
+  preflight возвращает `reconciliation`.
+- **Kill switch + flatten:** `POST /live/kill-switch?flatten=true` отменяет ордера и продаёт
+  spot-остатки (кроме USDT/USDC), результат `flattened/flatten_failed`; UI-кнопка вызывает
+  flatten-вариант.
+- **WebSocket `brokers/bybit_ws.py`:** приватный стрим `order`/`execution`, auth
+  `HMAC(secret, "GET/realtime"+expires)`, ping каждые 20 с, reconnect с backoff; стартует при
+  enable и останавливается при disable/kill switch. `order` обновляет статус в `orders`,
+  `execution` пишет филлы (миграция 0008: `fills.exec_id` + unique index, дедуп при реконнекте).
+- **Тесты:** 430 passed; включая WS-подпись/диспетчер, T-Bank REST/лоты/идемпотентность,
+backup/restore round-trip.
+
+**Testnet-смоук (2026-12-04):** FUND → UNIFIED переведено 1000 USDT; equity ≈ 998.2.
+`preflight → arm → enable` — ok; limit buy `BTCUSDT 0.001 @ 25000` создан
+(`orderId 2362643068550998272`), статус `New`; `reconcile` — `checked=1, updated=0,
+missing=[]`; `cancel` → `Cancelled`, открытых ордеров 0; `disable` → live выключен.
+Найден и исправлен баг: USDT учитывался как spot-позиция и раздувал gross exposure
+(риск-движок блокировал любой ордер); стейблкоины исключены из позиций.
+- **Тесты:** 398 passed; машина состояний, подпись/ответы Bybit на MockTransport, сервис live
+  (включение, риск-блок, kill switch), API-гейты. Архитектурный тест расширен на live-сервис.
+
+**Проверено на реальной сети:** `api-testnet.bybit.com` доступен; `/v5/market/time` → `retCode 0`;
+`instruments-info` отдаёт BTCUSDT для `spot` и `linear`.
+
+**Ключи:** в `.env` теперь testnet-ключи; testnet read-only и ордерный смоук проходят.
+Mainnet-ключи не используются, ордера на mainnet не отправлялись.
+
+### 11. M6.1 — T-Bank sandbox (ADR-012)
+
+- **`brokers/tbank.py`:** REST-фасад Invest API, Bearer-токен, sandbox/prod, `ExecutionBroker`
+  (balance, positions, price, place/cancel/get/open orders), лоты↔штуки, статусы, идемпотентность
+  через `orderRequestId`.
+- **Выбор брокера:** `QUANTDESK_LIVE_BROKER=bybit|tbank`; live-сервис и UI работают с обоими,
+  `environment` показывает `sandbox`/`testnet`.
+- **TLS:** `QUANTDESK_TBANK_VERIFY_TLS=false` — escape hatch для корпоративного MITM (в `.env`
+  включён; в `.env.example` — `true`).
+- **Смоук песочницы:** счёт создан и пополнен на 100 000 ₽; SBER 283.16; лимитный buy 1 шт. →
+  `submitted`; `reconcile` → `missing=[]`; `cancel` → `canceled`; `disable` ok.
+- **Осталось по M6.1:** ALOR-адаптер и OAuth-refresh — нужен `client_id`; T-Bank-стрим не делали
+  (реконсиляция/поллинг достаточно для sandbox).
+
+### 12. M7 — backup / verify / restore (ADR-013)
+
+- **`scripts/backup.py`:** `create` (VACUUM INTO + копия bronze/silver + manifest.json с sha256),
+  `verify` (integrity_check, сверка миграций и чексумм), `restore` (с `--force`), `list`.
+- **Формат:** `backups/<yyyyMMdd-HHmmss>/{quantdesk.db,bronze/,silver/,manifest.json}`.
+- **Защита:** восстановление не перезаписывает живую БД без `--force`; битый снапшот отклоняется.
+- **Тесты:** round-trip create→verify→restore, отказ от перезаписи, детект порчи, дубликат метки.
+- **MT5-символы:** добавлены mt5_symbol_prefix/suffix; USDCAD → USDCADrfd (брокерский суффикс,
+  идемпотентно). Терминал найден: MetaQuotes-Demo, USDCAD без суффикса, счёт 100 000 USD;
+  пакет MetaTrader5 установлен в системном Python, но не в .venv — для запуска моста нужен venv-пакет.
+- **Метрики:** /metrics в формате Prometheus без внешней зависимости; счётчики
+  quantdesk_http_requests_total, гистограмма quantdesk_http_request_duration_seconds,
+  middleware исключает /healthz, /readyz, /metrics; кардинальность ограничена route-шаблоном.
+- **MT5-исполнение:** мост получил `/account`, `/positions`, `/quote`, `/order` (place/status/cancel), `/orders`; адаптер `brokers/mt5.py` реализует `ExecutionBroker` (объём в лотах,
+  суффикс/префикс символа). Unit-тесты зелёные. Demo-смоук: терминал 100 000 USD, EURUSD
+  1.08273, лимитный ордер отвергнут `retcode=10018` (market closed, выходные) — повторить в сессию.
+  В live-сервис пока не включён: для FX нужен notional/contract size.
+- **MCP-сервер:** `mcp_server/` (FastMCP, Streamable HTTP `/mcp`), авторизация `X-API-Key` +
+  IP whitelist; **42 инструмента** (SPEC ≥40): данные, сигналы, бэктесты + сравнение/CSV,
+  оптимизация, paper, риск-лимиты, live-гейт/kill switch, health/status. Деньги и лимиты —
+  `dry_run=true` по умолчанию, исполнение только `confirm=true`. Документация `docs/MCP.md`.
+  **AC проверен на живом API (2026-12-05):** 129 инструментов, 365 баров BTCUSDT,
+  `run_backtest` (run 21, done, 2 сделки, +0.28%), отчёт — 333 точки эквити, хэш `6a3ae795c6b7`.
+- **e2e Playwright:** добавлены `playwright.config.ts` и `e2e/critical-path.spec.ts`
+  (логин → данные/график → скринер → бэктест → отчёт), `@playwright/test` + Chromium установлены.
+  **Не прогнан:** Chromium падает в этой среде (worker exit `0xC0000409`/`0x80000003`) — похоже на
+  политику/антивирус; сам тест не подтверждён. Нужен запуск на другой машине/в CI.
+- **Осталось в M7:** e2e Playwright (запуск в рабочей среде), IBKR (нужен TWS/IB Gateway),
+  Docker; MT5 — повторный demo-смоук в торговую сессию.
+
+### 13. M7 — закрытие с исключениями (ADR-015)
+
+- **Готово:** backup/verify/restore (ADR-013), `/metrics` + гистограммы, MCP 42 инструмента
+  (AC «история → бэктест → отчёт» пройден на живом API), MT5-исполнение (код + unit-тесты).
+- **Исключения:** e2e Playwright написан, но не запущен (Chromium падает в этой среде);
+  IBKR не начат (нет TWS/IB Gateway); MT5 demo-смоук не подтверждён (рынок закрыт);
+  Docker не начат (опционален).
+- **Вывод:** M7 не считается доказанным по e2e/IBKR; это технический долг, этап закрыт
+  решением владельца.
+
+### 14. Подготовка — Huey для оптимизации (ADR-016)
+
+- Общая очередь `app.core.queue` (SQLite Huey), задача `run_optimization_job` в воркере.
+- API только ставит задачу: `OptimizationService.start` → `enqueue(job_id)`; в тестах — потоковый fallback.
+- **Проверено вживую:** job 14 `202 queued` → воркер → `done`, progress 100%, 9 окон.
+- Рестарт API не теряет очередь; stale-задача после падения воркера пока не восстанавливается (retries=0).
+
+### 15. Подготовка — лимиты на уровне стратегии (ADR-017)
+
+- `_risk_limits(strategy_id)` мержит global + strategy-переопределения; заявка со стратегией
+  получает более строгий/мягкий лимит, остальные — глобальный.
+- `PUT /risk/limits` принимает `scope`/`ref_id`; стратегический лимит создаётся upsert'ом,
+  глобальный по-прежнему только обновляется. `GET` отдаёт `ref_id`.
+- Тест: `max_order_notional=1` для `ema_cross` блокирует заявку стратегии, заявка без стратегии проходит.
+- UI: таблица показывает scope и `ref_id`, редактор умеет добавлять лимит для выбранной стратегии; добавленные строки сохраняются кнопкой «Сохранить лимиты».
+
+### 16. Подготовка — лимитные ордера в paper (ADR-018)
+
+- `order_type=limit` + `limit_price`; риск считает notional по лимит-цене; немедленный филл при
+  пересечении, иначе статус `pending`.
+- `process_pending_orders()` исполняет пересечённые заявки и отклоняет невалидные;
+  Huey periodic task раз в минуту + `POST /paper/process`.
+- UI: тип заявки и лимит-цена в форме, `pending` в таблице.
+- Тесты: pending → филл после движения цены, немедленный филл, отсутствие `limit_price`.
+
+### 17. Подготовка — шорты в бэктесте (ADR-019)
+
+- `BacktestConfig.allow_shorts` (default false), проброшен в API/UI; long-путь не изменён.
+- Portfolio/broker sign-aware: 100% маржа, выручка в cash, equity минус обязательство;
+  short-стоп по high, тейк по low, выход buy.
+- Тест: SELL-сигнал + флаг → вход 100, тейк 80, `pnl=2000`, equity 12 000.
+- **Не сделано:** live-шорты (брокеры) и borrow fee/ликвидация; paper и риск закрыты в ADR-020.
+
+### 18. Подготовка — шорты в paper и риск-движке (ADR-020)
+
+- `QUANTDESK_PAPER_ALLOW_SHORTS` (default false); риск принимает `allow_shorts`, делит заявку
+  на closing (без лимитов) и opening (лимиты применяются к opening).
+- Paper-позиции знаковые: SELL без позиции открывает шорт, BUY закрывает; кэш кредитуется/
+  списывается, realized считается по знаку, комиссия на закрывающую и открывающую части.
+- Тесты: шорт −10 и покрытие; SELL без флага блокируется.
+- **Не сделано:** live-шорты (Bybit spot/T-Bank/MT5), borrow fee/ликвидация, UI-бейдж short.
+
+## В работе
+
+- M7 закрыт с исключениями (ADR-015). Huey, лимиты, лимитные ордера, backtest- и paper-шорты
+  готовы. Дальше: live-шорты (нужен отдельный ADR), e2e paper; M6.1 ALOR — когда появится
+  `client_id`; долги: e2e-прогон, IBKR, Docker, MT5-смоук.
+
+## Сломано / известно
+
+- **Только лонги**: sell-сигналы скринера в бэктесте игнорируются; шорты — M6.1/M7.
+- **Только market-ордера**: лимитных/стоп-заявок нет; стоп/тейк — правила выхода движка, а не
+  биржевые ордера.
+- **Нет свопов/финансирования, ребалансировки и мульти-таймфреймов** в одном прогоне: каждая
+  позиция независима, размер — доля свободного кэша на момент сигнала.
+- **Выход только по стопу/тейку/`max_holding`**; выхода по противоположному сигналу нет.
+- **Разная длина окна даёт разный прогрев индикаторов**: скринер (окно) и бэктест (вся история)
+  могут отличаться на первых барах; сравнение корректно только на одинаковой истории (ADR-006).
+- **API синхронный для бэктестов** (≤ 20 инструментов, ≤ 5 лет); оптимизация — фоновая, но
+  живёт в потоке API: рестарт теряет незавершённое задание (перенос в huey — перед M6).
+- **Сравнение в UI — таблица метрик**, без наложения эквити; PDF-экспорта нет.
+- **M4-ограничения:** grid ≤ 5000, воркеров ≤ 8, период ≤ 5 лет; Optuna без pruning;
+  random-кандидаты общие для всех окон; эквити отдельных попыток не хранится (только метрики
+  и CSV); multiple testing — оценка `sqrt(2 ln N)`, а не полноценный Deflated Sharpe.
+- **M5-ограничения:** paper long-only; market-ордера, исполнение по последнему закрытому бару
+  (не next-open); комиссия без спреда/проскальзывания; один счёт и одна позиция на инструмент;
+  лимиты только глобальные, `flatten` не реализован; нет отмены ордеров и сброса счёта в UI;
+  realized P&L не включает комиссию входа; переход `paper → live` — M6.
+- **Telegram работает**: `chat_id` задан, `sendMessage` вернул `ok`, `notifications/status`
+  показывает `telegram`. Токен был прислан в чат — **рекомендуется перевыпустить** у @BotFather
+  (после этого обновить `.env`).
+- **e2e-тест написан**, но Chromium в этой среде падает; unit-тестов фронтенда нет. UI проверен через HTTP, сборку и бандл.
+- **CI не запускался** (git-репозиторий не инициализирован).
+- MOEX TLS в этой сети — только с `QUANTDESK_MOEX_VERIFY_TLS=false`; MT5-терминала нет.
+
+## Дальше
+
+- **M6 core «Live»** (ADR-010, отклонение от SPEC): **Bybit spot (testnet) + OANDA**, а не
+  Binance; `ExecutionBroker`, машина состояний ордера, идемпотентность `orderLinkId`,
+  реконсиляция, kill switch, трёхшаговое включение.
+- **M6.1 «Брокеры РФ»** (ADR-009): T-Bank Invest API и ALOR OpenAPI на том же контракте,
+  OAuth-refresh у ALOR, contract tests, реконсиляция RU-счетов, лимиты и алерты.
+- Перед M6: вынести оптимизацию в huey, добавить шорты/лимитные ордера, включить `flatten`
+  и per-strategy лимиты; e2e-сценарий paper.
+- **Блокеры M6 по секретам (только в локальный `.env`):** Bybit **api key** (secret уже есть)
+  и `QUANTDESK_BYBIT_TESTNET=true`; OANDA practice token + account id (аккаунта нет);
+  ALOR client_id (refresh_token есть). T-Bank sandbox token получен, смоук пройден.
+- После M6.1: зрелость M7 (IBKR/MT5, MCP, метрики, бэкапы, e2e).
+
+## Открытые вопросы
+
+- ~~Исполнение по акциям РФ~~ — **решено (ADR-009)**: T-Bank и ALOR зарегистрированы; оба
+  адаптера в M6.1; токены владелец кладёт в `.env` (в чат не присылать)
+- ~~Платный real-time US~~ — **решено (ADR-009)**: нет и не будет; US остаются на Yahoo delayed
+- Bybit vs Binance — **решено (ADR-010)**: Bybit spot вместо Binance в ядре M6, testnet первым
+- Охват Мосбиржи: только акции `TQBR` или ещё фьючерсы/облигации/индексы?
+- Где взять корректный корневой сертификат для `iss.moex.com`, чтобы не отключать проверку TLS?
+- Telegram: перевыпустить токен (был в чате) и обновить `.env`; `chat_id` уже задан.

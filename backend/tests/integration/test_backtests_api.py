@@ -1,0 +1,260 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.data.db import create_db_engine
+from app.data.migrations import apply_migrations
+from app.data.parquet_store import ParquetStore
+from app.main import create_app
+from app.models.market import Bar, Timeframe
+from app.repositories.instruments import InstrumentRepository
+from tests.support import login
+
+START = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def trending_bars(instrument_id: int) -> list[Bar]:
+    """Flat, then a steady rally: EMA cross fires and the take is reached."""
+    bars: list[Bar] = []
+    price = 100.0
+    for index in range(120):
+        bars.append(
+            Bar(
+                instrument_id=instrument_id,
+                ts=START + timedelta(hours=index),
+                open=price,
+                high=price + 1,
+                low=price - 1,
+                close=price,
+                volume=1000.0,
+            )
+        )
+    for index in range(80):
+        price += 1.0
+        bars.append(
+            Bar(
+                instrument_id=instrument_id,
+                ts=START + timedelta(hours=120 + index),
+                open=price - 1,
+                high=price + 1,
+                low=price - 2,
+                close=price,
+                volume=1500.0,
+            )
+        )
+    return bars
+
+
+@pytest.fixture()
+def backtest_client(settings: Settings) -> Iterator[TestClient]:
+    settings.ensure_directories()
+    engine = create_db_engine(settings.database_path)
+    try:
+        apply_migrations(engine)
+        instrument = InstrumentRepository(engine).get_by_symbol("MOEX:SBER")
+        assert instrument is not None
+        ParquetStore(settings.data_dir).write_silver_bars(
+            instrument_id=instrument.id,
+            timeframe=Timeframe.H1,
+            bars=trending_bars(instrument.id),
+            source="test",
+            is_delayed=False,
+            volume_unit="shares",
+        )
+    finally:
+        engine.dispose()
+    with TestClient(create_app(settings)) as client:
+        yield client
+
+
+def sber_id(client: TestClient, headers: dict[str, str]) -> int:
+    instruments = client.get("/api/v1/instruments", headers=headers).json()
+    return int(next(item["id"] for item in instruments if item["symbol"] == "MOEX:SBER"))
+
+
+def request_body(instrument_id: int, **overrides: object) -> dict[str, object]:
+    body: dict[str, object] = {
+        "strategy_key": "ema_cross",
+        "instrument_ids": [instrument_id],
+        "timeframe": "1h",
+        "start": "2026-01-01",
+        "end": "2026-01-31",
+        "initial_cash": 10_000.0,
+        "position_size_pct": 100.0,
+        "commission_bps": 5.0,
+        "spread_bps": 2.0,
+        "slippage_bps": 1.0,
+    }
+    body.update(overrides)
+    return body
+
+
+def test_run_backtest_returns_metrics_and_hash(
+    backtest_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    instrument_id = sber_id(backtest_client, auth_headers)
+    response = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(instrument_id)
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+
+    assert body["status"] == "done"
+    assert body["strategy_key"] == "ema_cross"
+    assert body["timeframe"] == "1h"
+    assert body["bars_processed"] == 200
+    assert len(body["result_hash"]) == 32
+    assert body["duration_ms"] > 0
+    metrics = body["metrics"]
+    assert metrics["trades"] >= 1
+    assert "total_return_pct" in metrics
+    assert "max_drawdown_pct" in metrics
+    assert set(body["pnl_histogram"]) == {"lt_-5", "-5_-2", "-2_0", "0_2", "2_5", "gt_5"}
+
+
+def test_report_contains_equity_trades_and_config(
+    backtest_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    instrument_id = sber_id(backtest_client, auth_headers)
+    run = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(instrument_id)
+    ).json()
+
+    report = backtest_client.get(f"/api/v1/backtests/{run['run_id']}", headers=auth_headers)
+    assert report.status_code == 200
+    body = report.json()
+    assert len(body["equity"]) == body["bars_processed"]
+    assert body["trades"]
+    trade = body["trades"][0]
+    assert {"entry_ts", "exit_ts", "entry_price", "exit_price", "pnl", "exit_reason"} <= set(trade)
+    assert body["result_hash"] == run["result_hash"]
+    assert body["params"]["commission_bps"] == 5.0
+    assert body["instruments"][0]["symbol"] == "MOEX:SBER"
+
+
+def test_second_run_is_bit_identical(
+    backtest_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    instrument_id = sber_id(backtest_client, auth_headers)
+    first = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(instrument_id)
+    ).json()
+    second = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(instrument_id)
+    ).json()
+
+    assert first["result_hash"] == second["result_hash"]
+    assert first["metrics"] == second["metrics"]
+
+
+def test_history_and_comparison(backtest_client: TestClient, auth_headers: dict[str, str]) -> None:
+    instrument_id = sber_id(backtest_client, auth_headers)
+    first = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(instrument_id)
+    ).json()
+    second = backtest_client.post(
+        "/api/v1/backtests",
+        headers=auth_headers,
+        json=request_body(instrument_id, commission_bps=50.0),
+    ).json()
+
+    history = backtest_client.get("/api/v1/backtests", headers=auth_headers)
+    assert history.status_code == 200
+    ids = [item["run_id"] for item in history.json()]
+    assert ids[:2] == [second["run_id"], first["run_id"]]
+
+    compare = backtest_client.get(
+        "/api/v1/backtests/compare",
+        headers=auth_headers,
+        params={"ids": f"{first['run_id']},{second['run_id']}"},
+    )
+    assert compare.status_code == 200
+    rows = compare.json()
+    assert len(rows) == 2
+    assert rows[0]["result_hash"] != rows[1]["result_hash"]
+    assert rows[1]["metrics"]["fees_paid"] > rows[0]["metrics"]["fees_paid"]
+
+
+def test_trades_csv_export(backtest_client: TestClient, auth_headers: dict[str, str]) -> None:
+    instrument_id = sber_id(backtest_client, auth_headers)
+    run = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(instrument_id)
+    ).json()
+    response = backtest_client.get(
+        f"/api/v1/backtests/{run['run_id']}/export.csv", headers=auth_headers
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    lines = response.text.strip().splitlines()
+    assert lines[0].startswith("instrument_id,side,qty,entry_ts")
+    assert len(lines) - 1 == run["metrics"]["trades"]
+
+
+def test_backtest_requires_auth(backtest_client: TestClient) -> None:
+    instrument_id = 1
+    assert (
+        backtest_client.post("/api/v1/backtests", json=request_body(instrument_id)).status_code
+        == 401
+    )
+    assert backtest_client.get("/api/v1/backtests").status_code == 401
+
+
+def test_unknown_strategy_is_400(backtest_client: TestClient, auth_headers: dict[str, str]) -> None:
+    instrument_id = sber_id(backtest_client, auth_headers)
+    response = backtest_client.post(
+        "/api/v1/backtests",
+        headers=auth_headers,
+        json=request_body(instrument_id, strategy_key="astrology"),
+    )
+    assert response.status_code == 400
+    assert "unknown strategy" in response.json()["detail"]
+
+
+def test_unknown_instrument_is_400(
+    backtest_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    response = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(999_999)
+    )
+    assert response.status_code == 400
+    assert "unknown instrument" in response.json()["detail"]
+
+
+def test_period_without_data_is_400(
+    backtest_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    instrument_id = sber_id(backtest_client, auth_headers)
+    response = backtest_client.post(
+        "/api/v1/backtests",
+        headers=auth_headers,
+        json=request_body(instrument_id, start="2027-01-01", end="2027-02-01"),
+    )
+    assert response.status_code == 400
+    assert "no closed bars" in response.json()["detail"]
+
+
+def test_unknown_run_is_404(backtest_client: TestClient, auth_headers: dict[str, str]) -> None:
+    assert backtest_client.get("/api/v1/backtests/9999", headers=auth_headers).status_code == 404
+    assert (
+        backtest_client.get("/api/v1/backtests/9999/export.csv", headers=auth_headers).status_code
+        == 404
+    )
+
+
+def test_openapi_documents_backtests(backtest_client: TestClient) -> None:
+    schema = backtest_client.get("/openapi.json").json()
+    assert {
+        "/api/v1/backtests",
+        "/api/v1/backtests/compare",
+        "/api/v1/backtests/{run_id}",
+        "/api/v1/backtests/{run_id}/export.csv",
+    } <= set(schema["paths"])
+
+
+def test_login_still_works(backtest_client: TestClient) -> None:
+    assert login(backtest_client)["Authorization"].startswith("Bearer ")

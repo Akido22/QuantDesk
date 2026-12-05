@@ -1,0 +1,89 @@
+[project]
+name = "quantdesk"
+version = "0.1.0"
+description = "Self-hosted algorithmic trading platform: data -> signals -> backtest -> paper -> live."
+requires-python = ">=3.12"
+# Dependencies are installed from requirements.txt / requirements-dev.txt:
+# the project is a multi-root repo (backend/app, engine, worker, sdk), not a wheel.
+# Rationale: docs/adr/ADR-001-stack.md
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["backend", "worker", "engine", "sdk"]
+
+[tool.ruff.lint]
+select = [
+  "E",   # pycodestyle errors
+  "F",   # pyflakes
+  "I",   # isort
+  "N",   # pep8-naming
+  "UP",  # pyupgrade
+  "B",   # bugbear
+  "C4",  # comprehensions
+  "SIM", # simplify
+  "RUF", # ruff-specific
+  "ASYNC",
+  "DTZ", # timezone-aware datetimes
+  "PT",  # pytest style
+]
+ignore = [
+  "B008",   # FastAPI Depends() in defaults is the documented pattern
+  "RUF012", # ClassVar annotations for mutable class attrs: not needed for our dataclasses
+  # Documentation is Russian (AGENTS.md), so Cyrillic + typographic dashes in
+  # docstrings and comments are intentional, not "ambiguous unicode".
+  "RUF001",
+  "RUF002",
+  "RUF003",
+]
+
+[tool.ruff.lint.flake8-pytest-style]
+fixture-parentheses = true
+
+[tool.ruff.lint.per-file-ignores]
+"backend/tests/**" = [
+  "PT011", # pytest.raises without match: fine for simple assertions
+  "S106",  # hardcoded "password" test values
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "engine", "worker", "sdk"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["backend/app", "backend/tests", "worker", "engine", "sdk", "scripts", "mcp_server"]
+mypy_path = "backend"
+warn_unreachable = true
+show_error_codes = true
+pretty = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["huey.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# pyarrow ships without a py.typed marker; its API surface is used only inside
+# app/data/parquet_store.py, which is covered by storage tests.
+module = ["pyarrow.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# huey's decorators are untyped (no stubs); the functions they wrap are annotated.
+module = ["worker.jobs"]
+disallow_untyped_decorators = false
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["backend"]
+addopts = "-q --strict-markers"
+filterwarnings = [
+  "error",
+  # Starlette 1.x suggests httpx2 for TestClient; still supported, tracked upstream.
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
+
+[tool.coverage.run]
+source = ["backend/app", "worker"]
+branch = true
