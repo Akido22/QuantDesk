@@ -187,6 +187,7 @@ export const en: Record<TranslationKey, string> = {
   "backtests.metric.turnover": "Turnover",
   "backtests.report.title": "Backtest #{id}",
   "backtests.report.bars": "bars processed",
+  "backtests.report.pdf": "PDF report",
   "backtests.report.export": "Export trades CSV",
   "backtests.report.equityHint": "Equity (green line) and drawdown from peak (red area).",
   "backtests.report.trades": "Trades",

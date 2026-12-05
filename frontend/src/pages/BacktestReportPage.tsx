@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { EquityChart } from "../components/EquityChart";
@@ -6,6 +7,7 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { useBacktestReport, useDownloadTrades } from "../hooks/useBacktests";
 import { useI18n } from "../hooks/useI18n";
+import { fetchBacktestPdf } from "../api/backtests";
 import { formatTs } from "../lib/format";
 
 export function BacktestReportPage() {
@@ -14,6 +16,8 @@ export function BacktestReportPage() {
   const runId = Number(params.runId);
   const report = useBacktestReport(runId);
   const download = useDownloadTrades();
+  const [pdfPending, setPdfPending] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const handleDownload = (): void => {
     download.mutate(runId, {
@@ -26,6 +30,26 @@ export function BacktestReportPage() {
         URL.revokeObjectURL(url);
       },
     });
+  };
+
+  const handlePdf = (): void => {
+    setPdfPending(true);
+    setPdfError(null);
+    void fetchBacktestPdf(runId)
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `backtest-${runId}.pdf`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+      })
+      .catch((caught: unknown) => {
+        setPdfError(caught instanceof Error ? caught.message : String(caught));
+      })
+      .finally(() => {
+        setPdfPending(false);
+      });
   };
 
   if (report.isLoading) {
@@ -80,9 +104,15 @@ export function BacktestReportPage() {
           </p>
         </div>
         <div className="flex flex-col items-end gap-2">
-          <Button variant="ghost" disabled={download.isPending} onClick={handleDownload}>
-            {t("backtests.report.export")}
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="ghost" disabled={download.isPending} onClick={handleDownload}>
+              {t("backtests.report.export")}
+            </Button>
+            <Button variant="ghost" disabled={pdfPending} onClick={handlePdf}>
+              {t("backtests.report.pdf")}
+            </Button>
+          </div>
+          {pdfError !== null && <p className="text-xs text-rose-300">{pdfError}</p>}
           <p className="font-mono text-[11px] text-mist-400">
             hash: {data.result_hash} · {data.duration_ms.toFixed(0)} ms
           </p>

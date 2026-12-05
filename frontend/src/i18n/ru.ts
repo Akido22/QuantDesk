@@ -185,6 +185,7 @@ export const ru = {
   "backtests.metric.turnover": "Оборот",
   "backtests.report.title": "Бэктест #{id}",
   "backtests.report.bars": "баров обработано",
+  "backtests.report.pdf": "PDF-отчёт",
   "backtests.report.export": "Экспорт сделок CSV",
   "backtests.report.equityHint": "Эквити (зелёная линия) и просадка от пика (красная область).",
   "backtests.report.trades": "Сделки",

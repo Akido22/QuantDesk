@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    439 passed (coverage 90%)
+pytest                                    441 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -309,6 +309,14 @@ Mainnet-ключи не используются, ордера на mainnet не
   Badge tone/default.
 - `npm run test:unit` добавлен в CI frontend job; локально запускался `vitest.mjs`.
 - Backend 439 passed, frontend 11 passed, mypy 167, ruff чисто.
+
+### 21. PDF-отчёт бэктеста
+
+- `backend/app/services/backtest_pdf.py` (reportlab): заголовок, метрики, эквити-график,
+  первые 50 сделок; чистый рендерер из dict отчёта.
+- `GET /api/v1/backtests/{id}/export.pdf` → `application/pdf` + Content-Disposition.
+- UI: кнопка «PDF-отчёт» рядом с CSV на странице отчёта.
+- Тесты: unit-рендер (`%PDF`, размер) и API-экспорт; 441 passed, mypy 169, ruff чисто.
 
 ## В работе
 

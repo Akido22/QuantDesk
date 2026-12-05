@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Query
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 
 from app.api.backtest_schemas import BacktestRequest, BacktestSummary, RunListItem
 from app.api.deps import BacktestServiceDep, CurrentAdmin, CurrentUser
+from app.services.backtest_pdf import render_backtest_pdf
 
 router = APIRouter(tags=["backtests"])
 
@@ -73,6 +74,25 @@ def get_backtest_report(
     _user: CurrentUser,
 ) -> dict[str, Any]:
     return service.report(run_id)
+
+
+@router.get(
+    "/backtests/{run_id}/export.pdf",
+    response_class=Response,
+    summary="Backtest report as PDF",
+    responses={401: {"description": "Missing token"}, 404: {"description": "Unknown run"}},
+)
+def export_pdf(
+    run_id: int,
+    service: BacktestServiceDep,
+    _user: CurrentUser,
+) -> Response:
+    content = render_backtest_pdf(service.report(run_id))
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="backtest-{run_id}.pdf"'},
+    )
 
 
 @router.get(

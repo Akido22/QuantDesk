@@ -40,3 +40,6 @@ optuna>=4.0,<6.0
 
 # MCP server (M7): Streamable HTTP tools, pinned to the v1 FastMCP API.
 mcp>=1.30,<2.0
+
+# PDF backtest report (M7).
+reportlab>=4.2,<5.0

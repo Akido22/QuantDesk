@@ -123,3 +123,7 @@ export function fetchBacktestComparison(ids: number[]): Promise<BacktestListItem
 export function downloadTradesCsv(runId: number): Promise<Blob> {
   return apiDownload(`/backtests/${runId}/export.csv`);
 }
+
+export function fetchBacktestPdf(runId: number): Promise<Blob> {
+  return apiDownload(`/backtests/${runId}/export.pdf`);
+}

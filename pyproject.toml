@@ -87,3 +87,7 @@ filterwarnings = [
 [tool.coverage.run]
 source = ["backend/app", "worker"]
 branch = true
+
+[[tool.mypy.overrides]]
+module = ["reportlab.*"]
+ignore_missing_imports = true

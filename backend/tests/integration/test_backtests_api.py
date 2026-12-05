@@ -258,3 +258,17 @@ def test_openapi_documents_backtests(backtest_client: TestClient) -> None:
 
 def test_login_still_works(backtest_client: TestClient) -> None:
     assert login(backtest_client)["Authorization"].startswith("Bearer ")
+
+
+def test_report_pdf_export(backtest_client: TestClient, auth_headers: dict[str, str]) -> None:
+    instrument_id = sber_id(backtest_client, auth_headers)
+    run = backtest_client.post(
+        "/api/v1/backtests", headers=auth_headers, json=request_body(instrument_id)
+    ).json()
+    response = backtest_client.get(
+        f"/api/v1/backtests/{run['run_id']}/export.pdf", headers=auth_headers
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/pdf")
+    assert response.content.startswith(b"%PDF")
+    assert "backtest-" in response.headers["content-disposition"]
