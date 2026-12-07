@@ -189,7 +189,7 @@ def main() -> int:
                 log.close()
                 del running[name]
                 uptime = now - started
-                delay = 2.0 if uptime > 60 else min(30.0, 2.0 * (2 ** restarts))
+                delay = 2.0 if uptime > 60 else min(30.0, 2.0 * (2**restarts))
                 retry_at[name] = now + delay
                 print(
                     f"{name}: завершился (код {code}, uptime {uptime:.0f}s), "

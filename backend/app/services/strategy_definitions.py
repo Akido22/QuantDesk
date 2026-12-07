@@ -154,19 +154,22 @@ class StrategyDefinitionService:
         record, symbol = self.get(definition_id)
         rules = _rules(record.rules)
         payload = self._market.bars(record.instrument_id, record.timeframe, limit=500)
-        if payload.frame.is_empty():
+        frame = payload.frame
+        if "is_closed" in frame.columns:
+            frame = frame.filter(frame.get_column("is_closed"))
+        if frame.is_empty():
             raise StrategyDefinitionError(
-                f"no bars for {symbol} {record.timeframe.value}; ingest data first"
+                f"no closed bars for {symbol} {record.timeframe.value}; ingest data first"
             )
         decision = evaluate_composite(
-            payload.frame,
+            frame,
             rules,
             min_matches=record.min_matches,
             require_no_conflict=record.require_no_conflict,
             direction=record.direction,  # type: ignore[arg-type]
         )
         signal = composite_signal(
-            payload.frame,
+            frame,
             rules,
             min_matches=record.min_matches,
             require_no_conflict=record.require_no_conflict,
@@ -178,7 +181,7 @@ class StrategyDefinitionService:
             "instrument_symbol": symbol,
             "timeframe": record.timeframe,
             "source": payload.source,
-            "bars": payload.frame.height,
+            "bars": frame.height,
             "side": None if decision.side is None else decision.side.value,
             "matches": decision.matches,
             "confidence": decision.confidence,

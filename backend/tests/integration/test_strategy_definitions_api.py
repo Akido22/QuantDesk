@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.data.parquet_store import ParquetStore
 from app.main import create_app
-from app.models.market import Timeframe
+from app.models.market import Bar, Timeframe
 from tests.support import make_bars
 
 RULES = [
@@ -87,10 +87,24 @@ def test_scan_returns_a_buy_on_trending_bars(
 ) -> None:
     instrument_id = sber_id(strategy_client, auth_headers)
     store = ParquetStore(settings.data_dir)
+    bars = make_bars(instrument_id, start=datetime(2026, 1, 1, tzinfo=UTC))
+    last = bars[-1]
+    bars.append(
+        Bar(
+            instrument_id=instrument_id,
+            ts=last.ts + timedelta(hours=1),
+            open=last.close,
+            high=last.close,
+            low=1.0,
+            close=1.0,
+            volume=1.0,
+            is_closed=False,
+        )
+    )
     store.write_silver_bars(
         instrument_id=instrument_id,
         timeframe=Timeframe.H1,
-        bars=make_bars(instrument_id, start=datetime(2026, 1, 1, tzinfo=UTC)),
+        bars=bars,
         source="test",
         is_delayed=False,
         volume_unit="shares",
