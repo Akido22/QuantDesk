@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    455 passed (coverage 90%)
+pytest                                    459 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -411,6 +411,15 @@ Mainnet-ключи не используются, ордера на mainnet не
 - `sdk/composite.py`: правила как данные, M-of-N, конфликты, ATR-стоп/тейк.
 - 8 unit-тестов; ruff/mypy чисто.
 - **Дальше:** этап 2 — таблица `strategy_definitions`, API CRUD + scan.
+
+### 33. Конструктор стратегий — этап 2 (ADR-026)
+
+- Миграция `0010_strategy_definitions`: правила JSON, режим, min_matches,
+  direction, provider, status.
+- `/api/v1/strategies/definitions` CRUD + `POST /{id}/scan`.
+- Валидация: ≥2 правила, min_matches, инструмент, провайдер; дубль имени → 400.
+- Scan читает silver через `MarketDataService.bars`, возвращает решение и ATR-цели.
+- 459 passed, ruff/mypy чисто; **дальше:** этап 3 — вкладка и форма.
 
 ## В работе
 

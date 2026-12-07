@@ -22,6 +22,7 @@ from app.repositories.providers import ProviderRepository
 from app.repositories.runs import RunRepository
 from app.repositories.signals import SignalRepository
 from app.repositories.strategies import StrategyRepository
+from app.repositories.strategy_definitions import StrategyDefinitionRepository
 from app.repositories.users import UserRecord, UserRepository
 from app.services.backtest import BacktestService
 from app.services.hub import ConnectionManager
@@ -32,6 +33,7 @@ from app.services.optimization import OptimizationService
 from app.services.paper import PaperTradingService
 from app.services.screener import ScreenerService
 from app.services.status import StatusService
+from app.services.strategy_definitions import StrategyDefinitionService
 
 bearer_scheme = HTTPBearer(
     auto_error=False,
@@ -103,6 +105,16 @@ def get_strategy_repository(
     engine: Annotated[Engine, Depends(get_engine)],
 ) -> StrategyRepository:
     return StrategyRepository(engine)
+
+
+def get_strategy_definition_service(request: Request) -> StrategyDefinitionService:
+    engine = cast(Engine, request.app.state.engine)
+    return StrategyDefinitionService(
+        definitions=StrategyDefinitionRepository(engine),
+        instruments=InstrumentRepository(engine),
+        market=cast(MarketDataService, request.app.state.market_service),
+        providers=cast(ProviderRegistry, request.app.state.provider_registry),
+    )
 
 
 def get_screener_service(request: Request) -> ScreenerService:

@@ -39,7 +39,7 @@ def test_readyz_is_degraded_before_the_worker_beats(client: TestClient) -> None:
     components = {component["name"]: component["status"] for component in body["components"]}
     assert components == {"database": "ok", "worker": "degraded"}
     assert body["pending_migrations"] == 0
-    assert body["schema_version"] == "0009_tbank_market_data"
+    assert body["schema_version"] == "0010_strategy_definitions"
 
 
 def test_readyz_is_ok_after_the_worker_beats(client: TestClient, app: FastAPI) -> None:
