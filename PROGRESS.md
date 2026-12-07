@@ -396,6 +396,13 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Тест `test_close_position_sends_the_ticket`; targeted 18 passed, mypy 173.
 - **Не проверено:** частичное закрытие, SL/TP, mass-close; мост не входит в `start.cmd`.
 
+### 31. MT5-мост в автозапуске
+
+- start.cmd / scripts/dev.py поднимает API, worker, UI и MT5-мост, если найден
+  	erminal64.exe и пакет MetaTrader5.
+- Флаги: --mt5 — запустить принудительно, --no-mt5 — не запускать.
+- Проверено: /healthz 6600 → 200, 8000 → 200, /login 5173 → 200.
+
 ## В работе
 
 - M7 закрыт; IBKR снят с scope (ADR-022), e2e пройден локально и в CI.

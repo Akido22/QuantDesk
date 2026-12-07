@@ -6,11 +6,14 @@ Usage (from repo root):
     start.cmd            # Windows one-click wrapper
 
 UI: built `frontend/dist` is served by scripts/e2e_serve.py when present,
-otherwise Vite dev is used. Ctrl+C stops all children.
+otherwise Vite dev is used. MT5 bridge starts automatically when the terminal
+and MetaTrader5 package are present; `--mt5` forces it, `--no-mt5` disables it.
+Ctrl+C stops all children.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import shutil
 import socket
@@ -27,12 +30,30 @@ PYTHON = VENV_PY if VENV_PY.exists() else Path(sys.executable)
 LOGS = ROOT / "logs"
 API_PORT = 8000
 UI_PORT = 5173
+BRIDGE_PORT = 6600
 
 
 def port_busy(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.settimeout(0.3)
         return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def mt5_available() -> bool:
+    """True when MetaTrader5 package and a running terminal are present."""
+    if os.name != "nt" or importlib.util.find_spec("MetaTrader5") is None:
+        return False
+    try:
+        result = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq terminal64.exe"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "terminal64.exe" in result.stdout.lower()
 
 
 def main() -> int:
@@ -81,6 +102,29 @@ def main() -> int:
                     env,
                 )
             )
+
+    start_mt5 = "--mt5" in sys.argv or ("--no-mt5" not in sys.argv and mt5_available())
+    if start_mt5 and not port_busy(BRIDGE_PORT):
+        services.append(
+            (
+                "mt5",
+                [
+                    python,
+                    "-m",
+                    "uvicorn",
+                    "mt5_bridge.main:create_bridge_app",
+                    "--factory",
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    str(BRIDGE_PORT),
+                    "--log-level",
+                    "warning",
+                ],
+                ROOT,
+                env,
+            )
+        )
 
     services.append(("worker", [python, "-m", "worker.consumer"], ROOT, env))
 
