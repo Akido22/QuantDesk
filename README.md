@@ -53,7 +53,7 @@ Telegram-ключи тоже не нужны: без них канал — за�
 start.cmd
 ```
 
-Он поднимает API (8000), worker и UI (5173) из `.venv` и `frontend/dist`, без PowerShell.
+Он поднимает API (8000), worker, UI (5173) и — если запущен MT5-терминал и есть пакет MetaTrader5 — мост MT5 (6600), из `.venv` и `frontend/dist`, без PowerShell.
 Логи — `logs/dev-api.log`, `logs/dev-worker.log`, `logs/dev-ui.log`. Остановка — `Ctrl+C`
 или закрыть окно. Если `dist` ещё не собран, launcher возьмёт Vite.
 
