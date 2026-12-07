@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    446 passed (coverage 90%)
+pytest                                    447 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -385,6 +385,16 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Live: SBER 1h за 30 дней — **577 баров через tbank**, fallback не понадобился.
 - Alfa не подключаем: официального стабильного API нет, web-эндпоинты не используем.
 - Тесты: полный CI-прогон **446 passed**, e2e и frontend зелёные (run 47510354112).
+
+### 30. MT5 demo-смоук и корректное закрытие (ADR-024)
+
+- Demo MetaQuotes-Demo, USD 100 000, EURUSD; счёт hedging (`margin_mode=2`).
+- Открытие 0.01 лота: ticket `11748795619`, цена 1.08174; закрытие через новый
+  `POST /close` → `retcode=10009`, позиций нет.
+- Исправлено: filling mode выбирается из `symbol_info.filling_mode` (IOC не поддерживался);
+  `close_position` по тикету; `kill_switch(flatten)` больше не открывает встречную позицию.
+- Тест `test_close_position_sends_the_ticket`; targeted 18 passed, mypy 173.
+- **Не проверено:** частичное закрытие, SL/TP, mass-close; мост не входит в `start.cmd`.
 
 ## В работе
 

@@ -7,7 +7,7 @@ import httpx
 import pytest
 from brokers.mt5 import Mt5Broker, Mt5Credentials
 
-from engine.execution import BrokerError, OrderIntent, OrderType
+from engine.execution import BrokerError, BrokerPosition, OrderIntent, OrderType
 
 CREDS = Mt5Credentials(symbol_suffix="rfd", contract_size=1.0)
 
@@ -164,3 +164,25 @@ def test_contract_size_converts_lots_to_units() -> None:
     )
     assert captured["volume"] == pytest.approx(0.5)
     assert order.qty == pytest.approx(50_000)
+
+
+def test_close_position_sends_the_ticket() -> None:
+    captured: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/close":
+            captured.update(__import__("json").loads(request.content))
+            return httpx.Response(200, json={"closed": True, "retcode": 10009, "ticket": 777})
+        return httpx.Response(404)
+
+    client = httpx.Client(base_url="http://bridge", transport=httpx.MockTransport(handler))
+    broker = Mt5Broker(Mt5Credentials(contract_size=1.0), client=client)
+    position = BrokerPosition(
+        symbol="EURUSD",
+        qty=0.01,
+        avg_price=1.08,
+        side="buy",
+        position_id="777",
+    )
+    assert broker.close_position(position) is True
+    assert captured["ticket"] == 777

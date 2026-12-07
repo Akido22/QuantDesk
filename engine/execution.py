@@ -81,6 +81,8 @@ class BrokerPosition:
     unrealized_pnl: float = 0.0
     side: str = "buy"
     mark_price: float = 0.0
+    #: Venue-side position id when the broker needs it to close exactly (MT5).
+    position_id: str = ""
 
 
 @dataclass(frozen=True, slots=True)

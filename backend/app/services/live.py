@@ -418,17 +418,21 @@ class LiveTradingService:
                     else f"{position.symbol.upper()}USDT"
                 )
                 try:
-                    broker.place_order(
-                        OrderIntent(
-                            client_order_id=f"qd-flat-{uuid4().hex[:20]}",
-                            symbol=pair,
-                            side="sell",
-                            qty=abs(position.qty),
-                            order_type=OrderType.MARKET,
-                            category=self._settings.bybit_category,
-                            reduce_only=True,
+                    close_position = getattr(broker, "close_position", None)
+                    if callable(close_position):
+                        close_position(position)
+                    else:
+                        broker.place_order(
+                            OrderIntent(
+                                client_order_id=f"qd-flat-{uuid4().hex[:20]}",
+                                symbol=pair,
+                                side="sell",
+                                qty=abs(position.qty),
+                                order_type=OrderType.MARKET,
+                                category=self._settings.bybit_category,
+                                reduce_only=True,
+                            )
                         )
-                    )
                     flattened += 1
                 except BrokerError as exc:
                     flatten_failed.append(f"{pair}: {exc}")

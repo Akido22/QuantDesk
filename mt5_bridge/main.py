@@ -48,6 +48,10 @@ class OrderBody(BaseModel):
     deviation: int = 20
 
 
+class CloseBody(BaseModel):
+    ticket: int = Field(gt=0)
+
+
 class TerminalUnavailableError(RuntimeError):
     pass
 
@@ -195,6 +199,52 @@ def create_bridge_app() -> FastAPI:
             }
         )
 
+    @app.post("/close")
+    def close(body: CloseBody) -> JSONResponse:
+        try:
+            module = _load_mt5()
+        except TerminalUnavailableError as exc:
+            return JSONResponse(status_code=503, content={"detail": str(exc)})
+        positions = module.positions_get(ticket=body.ticket) or []
+        if not positions:
+            return JSONResponse(status_code=404, content={"detail": "position not found"})
+        row = positions[0]
+        tick = module.symbol_info_tick(row.symbol)
+        info = module.symbol_info(row.symbol)
+        flags = int(getattr(info, "filling_mode", 0) or 0)
+        if flags & 1:
+            filling = module.ORDER_FILLING_FOK
+        elif flags & 2:
+            filling = module.ORDER_FILLING_IOC
+        else:
+            filling = module.ORDER_FILLING_RETURN
+        closing_sell = int(row.type) == 0
+        request: dict[str, Any] = {
+            "action": module.TRADE_ACTION_DEAL,
+            "position": int(row.ticket),
+            "symbol": row.symbol,
+            "volume": float(row.volume),
+            "type": module.ORDER_TYPE_SELL if closing_sell else module.ORDER_TYPE_BUY,
+            "price": float(tick.bid if closing_sell else tick.ask),
+            "deviation": 30,
+            "magic": 20261205,
+            "comment": "qd-close",
+            "type_time": module.ORDER_TIME_GTC,
+            "type_filling": filling,
+        }
+        result = module.order_send(request)
+        if result is None:
+            return JSONResponse(status_code=503, content={"detail": str(module.last_error())})
+        accepted = int(result.retcode) in {10008, 10009}
+        return JSONResponse(
+            content={
+                "closed": accepted,
+                "retcode": int(result.retcode),
+                "ticket": int(row.ticket),
+                "comment": str(result.comment or ""),
+            }
+        )
+
     @app.post("/order")
     def order(body: OrderBody) -> JSONResponse:
         try:
@@ -230,7 +280,16 @@ def create_bridge_app() -> FastAPI:
         }
         if market:
             request["price"] = float(tick.ask if is_buy else tick.bid)
-            request["type_filling"] = module.ORDER_FILLING_IOC
+            # Brokers differ: EURUSD on MetaQuotes-Demo supports FOK/RETURN, not IOC.
+            symbol_info = module.symbol_info(body.symbol)
+            flags = int(getattr(symbol_info, "filling_mode", 0) or 0)
+            if flags & 1:
+                filling = module.ORDER_FILLING_FOK
+            elif flags & 2:
+                filling = module.ORDER_FILLING_IOC
+            else:
+                filling = module.ORDER_FILLING_RETURN
+            request["type_filling"] = filling
         else:
             request["price"] = body.price
         result = module.order_send(request)

@@ -88,9 +88,20 @@ class Mt5Broker:
                 unrealized_pnl=float(row.get("profit") or 0),
                 side=str(row.get("side") or "buy"),
                 mark_price=float(row.get("price_open") or 0),
+                position_id=str(row.get("ticket") or ""),
             )
             for row in rows
         ]
+
+    def close_position(self, position: BrokerPosition) -> bool:
+        if not position.position_id:
+            raise BrokerError("MT5 close requires a position ticket")
+        result = self._json(
+            "POST",
+            "/close",
+            json={"ticket": int(position.position_id)},
+        )
+        return bool(result.get("closed"))
 
     def get_price(self, symbol: str) -> float:
         payload = self._json("GET", "/quote", params={"symbol": self._resolve(symbol)})
