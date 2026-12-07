@@ -13,6 +13,7 @@ from app.api.deps import (
     get_strategy_definition_service,
 )
 from app.api.strategy_definition_schemas import (
+    IndicatorCatalogOut,
     RuleIn,
     StrategyDefinitionCreate,
     StrategyDefinitionOut,
@@ -50,6 +51,37 @@ def _out(record: StrategyDefinitionRecord, symbol: str) -> StrategyDefinitionOut
         created_at=datetime.fromisoformat(record.created_at),
         updated_at=datetime.fromisoformat(record.updated_at),
     )
+
+
+@router.get(
+    "/indicators",
+    response_model=list[IndicatorCatalogOut],
+    summary="Indicator catalog for the strategy builder",
+    responses={401: {"description": "Missing token"}},
+)
+def list_indicators(_user: CurrentUser) -> list[IndicatorCatalogOut]:
+    from sdk.indicator_catalog import indicator_catalog
+
+    return [
+        IndicatorCatalogOut(
+            kind=meta.kind,
+            title=meta.title,
+            params=[
+                {
+                    "name": param.name,
+                    "type": param.type,
+                    "default": float(param.default),
+                    "min": param.minimum,
+                    "max": param.maximum,
+                }
+                for param in meta.params
+            ],
+            conditions=list(meta.conditions),
+            warmup=meta.warmup,
+            description=meta.description,
+        )
+        for meta in indicator_catalog()
+    ]
 
 
 @router.get(

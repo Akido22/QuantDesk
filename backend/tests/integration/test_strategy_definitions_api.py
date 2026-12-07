@@ -150,3 +150,13 @@ def test_duplicate_name_is_rejected(
     )
     assert duplicate.status_code == 400
     assert "already exists" in duplicate.json()["detail"]
+
+
+def test_indicator_catalog_contains_alligator(
+    strategy_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    response = strategy_client.get("/api/v1/indicators", headers=auth_headers)
+    assert response.status_code == 200
+    catalog = {item["kind"]: item for item in response.json()}
+    assert {"macd", "alligator", "rsi"} <= set(catalog)
+    assert catalog["alligator"]["conditions"] == ["bullish", "bearish"]

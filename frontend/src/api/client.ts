@@ -58,6 +58,9 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   }
 
   const response = await fetch(`${BASE_URL}${path}`, { ...init, headers });
+  if (response.status === 204) {
+    return undefined as T;
+  }
   if (!response.ok) {
     let detail = `HTTP ${response.status}`;
     try {

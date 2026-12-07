@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    459 passed (coverage 90%)
+pytest                                    460 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -420,6 +420,15 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Валидация: ≥2 правила, min_matches, инструмент, провайдер; дубль имени → 400.
 - Scan читает silver через `MarketDataService.bars`, возвращает решение и ATR-цели.
 - 459 passed, ruff/mypy чисто; **дальше:** этап 3 — вкладка и форма.
+
+### 34. Конструктор стратегий — этап 3 (ADR-027)
+
+- Вкладка `/strategies` и пункт навигации.
+- `GET /api/v1/indicators` — каталог для динамической формы.
+- Форма: инструмент, ТФ, режим, направление, min_matches, 2–6 правил.
+- Список карточек, Scan с причинами/entry-stop-take, Delete.
+- typecheck/build/Vitest 11 зелёные; 460 passed, ruff/mypy чисто.
+- **Дальше:** этап 4 — paper/live-исполнение и история.
 
 ## В работе
 

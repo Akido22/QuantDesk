@@ -14,6 +14,23 @@ DefinitionDirection = Literal["both", "buy", "sell"]
 DefinitionStatus = Literal["active", "paused"]
 
 
+class IndicatorParamOut(BaseModel):
+    name: str
+    type: str
+    default: float
+    min: float
+    max: float
+
+
+class IndicatorCatalogOut(BaseModel):
+    kind: str
+    title: str
+    params: list[IndicatorParamOut]
+    conditions: list[str]
+    warmup: int
+    description: str
+
+
 class RuleIn(BaseModel):
     kind: str = Field(min_length=1, max_length=40)
     params: list[float] = Field(min_length=1, max_length=6)
@@ -81,6 +98,8 @@ class StrategyScanOut(BaseModel):
 
 
 __all__ = [
+    "IndicatorCatalogOut",
+    "IndicatorParamOut",
     "RuleIn",
     "StrategyDefinitionCreate",
     "StrategyDefinitionOut",

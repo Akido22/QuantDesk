@@ -15,6 +15,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { DataPage } from "./pages/DataPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignalsPage } from "./pages/SignalsPage";
+import { StrategiesPage } from "./pages/StrategiesPage";
 
 function LoadingScreen() {
   const { t } = useI18n();
@@ -51,6 +52,7 @@ export function App() {
         <Route path="/data" element={<DataPage />} />
         <Route path="/charts/:instrumentId" element={<ChartPage />} />
         <Route path="/signals" element={<SignalsPage />} />
+        <Route path="/strategies" element={<StrategiesPage />} />
         <Route path="/backtests" element={<BacktestsPage />} />
         <Route path="/backtests/:runId" element={<BacktestReportPage />} />
         <Route path="/optimizations" element={<OptimizationsPage />} />
