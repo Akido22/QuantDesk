@@ -439,6 +439,13 @@ Mainnet-ключи не используются, ордера на mainnet не
 - UI: qty, кнопки «В paper»/«В live», подтверждение, история на карточке.
 - 463 passed, ruff/mypy, frontend typecheck/build/11 unit.
 
+### 36. Версия 0.2.0 — конструктор стратегий
+
+- `pyproject.toml`, `frontend/package.json`/lock, `sdk.__version__`, `mt5_bridge` и
+  `Settings.version` переведены на **0.2.0**.
+- Это milestone: универсальный конструктор (каталог → API → UI → paper/live-история).
+- Тесты версии обновлены; frontend typecheck/build зелёные.
+
 ## В работе
 
 - M7 закрыт; IBKR снят с scope (ADR-022), e2e пройден локально и в CI.

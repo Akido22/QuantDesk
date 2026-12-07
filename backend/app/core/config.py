@@ -34,7 +34,7 @@ class Settings(BaseSettings):
 
     env: Literal["dev", "test", "prod"] = "dev"
     app_name: str = "QuantDesk"
-    version: str = "0.1.0"
+    version: str = "0.2.0"
 
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
