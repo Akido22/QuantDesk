@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    447 passed (coverage 90%)
+pytest                                    455 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -402,6 +402,15 @@ Mainnet-ключи не используются, ордера на mainnet не
   	erminal64.exe и пакет MetaTrader5.
 - Флаги: --mt5 — запустить принудительно, --no-mt5 — не запускать.
 - Проверено: /healthz 6600 → 200, 8000 → 200, /login 5173 → 200.
+
+### 32. Конструктор стратегий — этап 1 (ADR-025)
+
+- Каталог `sdk/indicator_catalog.py`: MACD, Alligator, RSI, EMA, SMA, Bollinger, ADX
+  с параметрами, условиями и warmup.
+- Alligator: SMMA медианной цены 13/8/5, сдвиги 8/5/3, без lookahead.
+- `sdk/composite.py`: правила как данные, M-of-N, конфликты, ATR-стоп/тейк.
+- 8 unit-тестов; ruff/mypy чисто.
+- **Дальше:** этап 2 — таблица `strategy_definitions`, API CRUD + scan.
 
 ## В работе
 

@@ -25,6 +25,7 @@ DEFAULTS: dict[str, tuple[int | float, ...]] = {
     "rsi": (14,),
     "atr": (14,),
     "macd": (12, 26, 9),
+    "alligator": (13, 8, 5),
     "bollinger": (20, 2.0),
     "stochastic": (14, 3),
     "adx": (14,),
@@ -122,6 +123,8 @@ def compute_indicators(frame: pl.DataFrame, raw_specs: list[str]) -> dict[str, A
                 result[spec.name] = _series(
                     data, _atr(pl.col("high"), pl.col("low"), close, _p(spec, 0))
                 )
+            case "alligator":
+                result[spec.name] = _alligator(data, _p(spec, 0), _p(spec, 1), _p(spec, 2))
             case "macd":
                 fast = _p(spec, 0)
                 slow = _p(spec, 1)
@@ -182,6 +185,44 @@ def compute_indicators(frame: pl.DataFrame, raw_specs: list[str]) -> dict[str, A
 
 
 # -- individual indicators --------------------------------------------------
+
+
+def _smma(values: list[float], period: int) -> list[float | None]:
+    """Wilder's smoothed moving average with a plain SMA seed."""
+    result: list[float | None] = [None] * len(values)
+    if len(values) < period:
+        return result
+    seed = sum(values[:period]) / period
+    result[period - 1] = seed
+    previous = seed
+    for index in range(period, len(values)):
+        previous = (previous * (period - 1) + values[index]) / period
+        result[index] = previous
+    return result
+
+
+def _alligator(
+    data: pl.DataFrame, jaw: int, teeth: int, lips: int
+) -> dict[str, list[float | None]]:
+    """Bill Williams Alligator: SMMA of median price, shifted 8/5/3 bars."""
+    median = (
+        data.select(((pl.col("high") + pl.col("low")) / 2.0).alias("median"))
+        .get_column("median")
+        .to_list()
+    )
+    prices = [float(value) for value in median]
+    lines = {
+        "jaw": (_smma(prices, jaw), 8),
+        "teeth": (_smma(prices, teeth), 5),
+        "lips": (_smma(prices, lips), 3),
+    }
+    result: dict[str, list[float | None]] = {}
+    for name, (series, shift) in lines.items():
+        shifted: list[float | None] = [None] * len(series)
+        for index in range(shift, len(series)):
+            shifted[index] = series[index - shift]
+        result[name] = shifted
+    return result
 
 
 def _rsi(close: pl.Expr, period: int) -> pl.Expr:
