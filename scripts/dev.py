@@ -1,4 +1,4 @@
-"""One-command dev launcher: API + worker + UI, no PowerShell required.
+"""One-command dev launcher with restart supervision.
 
 Usage (from repo root):
 
@@ -8,7 +8,8 @@ Usage (from repo root):
 UI: built `frontend/dist` is served by scripts/e2e_serve.py when present,
 otherwise Vite dev is used. MT5 bridge starts automatically when the terminal
 and MetaTrader5 package are present; `--mt5` forces it, `--no-mt5` disables it.
-Ctrl+C stops all children.
+Ctrl+C stops all children. If a child exits unexpectedly, it is restarted with
+backoff (2s..30s) instead of leaving the UI with an unreachable API.
 """
 
 from __future__ import annotations
@@ -56,6 +57,27 @@ def mt5_available() -> bool:
     return "terminal64.exe" in result.stdout.lower()
 
 
+def _spawn(
+    name: str,
+    command: list[str],
+    cwd: Path | None,
+    env: dict[str, str],
+) -> tuple[subprocess.Popen[bytes], IO[bytes]]:
+    log = (LOGS / f"dev-{name}.log").open("ab")
+    try:
+        process = subprocess.Popen(
+            command,
+            cwd=str(cwd) if cwd else None,
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+    except FileNotFoundError:
+        log.close()
+        raise
+    return process, log
+
+
 def main() -> int:
     if not (ROOT / ".env").exists():
         print("Нет .env: сначала запусти run_dev.ps1 один раз или создай .env из .env.example")
@@ -65,115 +87,125 @@ def main() -> int:
     env = dict(os.environ)
     env["PYTHONPATH"] = f"{ROOT / 'backend'};{ROOT}"
     python = str(PYTHON)
-    services: list[tuple[str, list[str], Path | None, dict[str, str]]] = []
+    specs: dict[str, tuple[list[str], Path | None, dict[str, str]]] = {}
 
     if not port_busy(API_PORT):
-        services.append(
-            (
-                "api",
-                [
-                    python,
-                    "-m",
-                    "uvicorn",
-                    "app.main:create_app",
-                    "--factory",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(API_PORT),
-                    "--log-level",
-                    "warning",
-                ],
-                ROOT,
-                env,
-            )
+        specs["api"] = (
+            [
+                python,
+                "-m",
+                "uvicorn",
+                "app.main:create_app",
+                "--factory",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(API_PORT),
+                "--log-level",
+                "warning",
+            ],
+            ROOT,
+            env,
         )
     if not port_busy(UI_PORT):
         dist = ROOT / "frontend" / "dist"
         if dist.exists():
-            services.append(("ui", [python, str(ROOT / "scripts" / "e2e_serve.py")], ROOT, env))
+            specs["ui"] = ([python, str(ROOT / "scripts" / "e2e_serve.py")], ROOT, env)
         else:
             node = ROOT / "frontend" / "node_modules" / "vite" / "bin" / "vite.js"
-            services.append(
-                (
-                    "ui",
-                    [shutil.which("node") or "node", str(node)],
-                    ROOT / "frontend",
-                    env,
-                )
+            specs["ui"] = (
+                [shutil.which("node") or "node", str(node)],
+                ROOT / "frontend",
+                env,
             )
 
     start_mt5 = "--mt5" in sys.argv or ("--no-mt5" not in sys.argv and mt5_available())
     if start_mt5 and not port_busy(BRIDGE_PORT):
-        services.append(
-            (
-                "mt5",
-                [
-                    python,
-                    "-m",
-                    "uvicorn",
-                    "mt5_bridge.main:create_bridge_app",
-                    "--factory",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    str(BRIDGE_PORT),
-                    "--log-level",
-                    "warning",
-                ],
-                ROOT,
-                env,
-            )
+        specs["mt5"] = (
+            [
+                python,
+                "-m",
+                "uvicorn",
+                "mt5_bridge.main:create_bridge_app",
+                "--factory",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(BRIDGE_PORT),
+                "--log-level",
+                "warning",
+            ],
+            ROOT,
+            env,
         )
 
-    services.append(("worker", [python, "-m", "worker.consumer"], ROOT, env))
+    specs["worker"] = ([python, "-m", "worker.consumer"], ROOT, env)
 
-    processes: list[tuple[str, subprocess.Popen[bytes], IO[bytes]]] = []
-    for name, command, cwd, service_env in services:
-        log = (LOGS / f"dev-{name}.log").open("wb")
+    running: dict[str, tuple[subprocess.Popen[bytes], IO[bytes], float, int]] = {}
+    retry_at: dict[str, float] = {}
+    for name in list(specs):
         try:
-            process = subprocess.Popen(
-                command,
-                cwd=str(cwd) if cwd else None,
-                env=service_env,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
+            process, log = _spawn(name, *specs[name])
         except FileNotFoundError as exc:
             print(f"{name}: не запустился — {exc}")
-            log.close()
+            retry_at[name] = time.monotonic() + 5
             continue
-        processes.append((name, process, log))
+        running[name] = (process, log, time.monotonic(), 0)
         print(f"{name}: запущен (pid {process.pid})")
 
-    if not processes:
-        print("Все сервисы уже слушают порты — открываю UI")
-    else:
-        print(f"UI: http://127.0.0.1:{UI_PORT}  (логи: {LOGS})")
-        time.sleep(3)
+    if not specs:
+        print("Сервисы уже слушают порты — открываю UI")
         if "--no-browser" not in sys.argv:
             webbrowser.open(f"http://127.0.0.1:{UI_PORT}/login")
+        return 0
+
+    print(f"UI: http://127.0.0.1:{UI_PORT}  (логи: {LOGS})")
+    time.sleep(3)
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(f"http://127.0.0.1:{UI_PORT}/login")
 
     try:
-        while processes:
-            for name, process, service_log in list(processes):
+        while True:
+            now = time.monotonic()
+            for name in list(specs):
+                entry = running.get(name)
+                if entry is None:
+                    if now < retry_at.get(name, 0.0):
+                        continue
+                    try:
+                        process, log = _spawn(name, *specs[name])
+                    except FileNotFoundError as exc:
+                        print(f"{name}: перезапуск не удался — {exc}")
+                        retry_at[name] = now + 10
+                        continue
+                    running[name] = (process, log, now, 0)
+                    print(f"{name}: запущен (pid {process.pid})")
+                    continue
+
+                process, log, started, restarts = entry
                 code = process.poll()
-                if code is not None:
-                    print(f"{name}: завершился (код {code}), см. logs/dev-{name}.log")
-                    service_log.close()
-                    processes.remove((name, process, service_log))
-            if processes:
-                time.sleep(1)
+                if code is None:
+                    continue
+                log.close()
+                del running[name]
+                uptime = now - started
+                delay = 2.0 if uptime > 60 else min(30.0, 2.0 * (2 ** restarts))
+                retry_at[name] = now + delay
+                print(
+                    f"{name}: завершился (код {code}, uptime {uptime:.0f}s), "
+                    f"перезапуск через {delay:.0f}s — logs/dev-{name}.log"
+                )
+            time.sleep(1)
     except KeyboardInterrupt:
         print("Останавливаю…")
     finally:
-        for _name, process, service_log in processes:
+        for _name, (process, log, _started, _restarts) in list(running.items()):
             process.terminate()
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 process.kill()
-            service_log.close()
+            log.close()
     return 0
 
 
