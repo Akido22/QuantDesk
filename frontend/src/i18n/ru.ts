@@ -378,6 +378,12 @@ export const ru = {
   "strategies.direction.sell": "Только sell",
   "strategies.scan.noSignal": "Сигнала нет",
   "strategies.scan.summary": "Совпадений: {matches} · баров: {bars} · источник: {source}",
+  "strategies.history": "История",
+  "strategies.execute.confirm": "Исполнить текущий сигнал?",
+  "strategies.execute.done": "Исполнено: {side} {qty} · {status}",
+  "strategies.execute.qty": "Количество",
+  "strategies.execute.paper": "В paper",
+  "strategies.execute.live": "В live",
 } as const;
 
 export type TranslationKey = keyof typeof ru;

@@ -6,6 +6,7 @@ import type {
   StrategyMode,
   StrategyRule,
   StrategyScan,
+  StrategySignalRecord,
 } from "../api/strategyDefinitions";
 import { Badge } from "../components/ui/Badge";
 import type { BadgeTone } from "../components/ui/Badge";
@@ -17,7 +18,9 @@ import { useInstruments } from "../hooks/useMarket";
 import {
   useCreateStrategyDefinition,
   useDeleteStrategyDefinition,
+  useExecuteStrategyDefinition,
   useIndicatorCatalog,
+  useStrategyDefinitionSignals,
   useScanStrategyDefinition,
   useStrategyDefinitions,
 } from "../hooks/useStrategyDefinitions";
@@ -43,6 +46,28 @@ function defaultRule(meta: IndicatorInfo): StrategyRule {
   };
 }
 
+function ExecutionHistory({ definitionId }: { definitionId: number }) {
+  const { t } = useI18n();
+  const history = useStrategyDefinitionSignals(definitionId);
+  const rows: StrategySignalRecord[] = history.data ?? [];
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <div className="mt-2 flex flex-col gap-1 border-t border-ink-700/70 pt-2 text-xs text-mist-400">
+      <span className="uppercase tracking-wide">{t("strategies.history")}</span>
+      {rows.slice(0, 5).map((row) => (
+        <span key={row.id} className="font-mono">
+          {row.created_at.slice(0, 16)} · {row.side.toUpperCase()} · {row.qty} · {row.status}
+          {row.order_ref !== null ? ` · #${row.order_ref}` : ""}
+          {row.message !== null ? ` · ${row.message}` : ""}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+
 export function StrategiesPage() {
   const { t } = useI18n();
   const definitions = useStrategyDefinitions();
@@ -51,6 +76,9 @@ export function StrategiesPage() {
   const createDefinition = useCreateStrategyDefinition();
   const deleteDefinition = useDeleteStrategyDefinition();
   const scanDefinition = useScanStrategyDefinition();
+  const executeDefinition = useExecuteStrategyDefinition();
+  const [qty, setQty] = useState(1);
+  const [execution, setExecution] = useState<string | null>(null);
 
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -136,6 +164,31 @@ export function StrategiesPage() {
     });
   };
 
+  const handleExecute = (definition: StrategyDefinition): void => {
+    if (!window.confirm(t("strategies.execute.confirm"))) {
+      return;
+    }
+    setError(null);
+    setExecution(null);
+    executeDefinition.mutate(
+      { id: definition.id, qty },
+      {
+        onSuccess: (result) => {
+          setExecution(
+            t("strategies.execute.done", {
+              side: result.side,
+              qty: result.qty,
+              status: result.status,
+            }),
+          );
+        },
+        onError: (caught) => {
+          setError(caught.message);
+        },
+      },
+    );
+  };
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -145,6 +198,12 @@ export function StrategiesPage() {
         </div>
         <Button onClick={openForm}>{t("strategies.create")}</Button>
       </div>
+
+      {execution !== null && (
+        <p role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+          {execution}
+        </p>
+      )}
 
       {error !== null && (
         <p role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
@@ -360,10 +419,32 @@ export function StrategiesPage() {
                     {t("strategies.rulesCount", { count: definition.rules.length, min: definition.min_matches })}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button variant="ghost" disabled={scanDefinition.isPending} onClick={() => handleScan(definition)}>
                     {scanDefinition.isPending ? t("strategies.scanning") : t("strategies.scan")}
                   </Button>
+                  {definition.mode !== "signal" && (
+                    <>
+                      <input
+                        aria-label={t("strategies.execute.qty")}
+                        className="w-20 rounded-lg border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+                        type="number"
+                        min={0.0001}
+                        step="any"
+                        value={qty}
+                        onChange={(event) => setQty(Number(event.target.value))}
+                      />
+                      <Button
+                        variant="ghost"
+                        disabled={executeDefinition.isPending}
+                        onClick={() => handleExecute(definition)}
+                      >
+                        {definition.mode === "paper"
+                          ? t("strategies.execute.paper")
+                          : t("strategies.execute.live")}
+                      </Button>
+                    </>
+                  )}
                   <Button
                     variant="ghost"
                     onClick={() => {
@@ -412,6 +493,7 @@ export function StrategiesPage() {
                   )}
                 </div>
               )}
+              <ExecutionHistory definitionId={definition.id} />
             </Card>
           );
         })}

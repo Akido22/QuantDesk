@@ -22,6 +22,9 @@ from app.repositories.providers import ProviderRepository
 from app.repositories.runs import RunRepository
 from app.repositories.signals import SignalRepository
 from app.repositories.strategies import StrategyRepository
+from app.repositories.strategy_definition_signals import (
+    StrategyDefinitionSignalRepository,
+)
 from app.repositories.strategy_definitions import StrategyDefinitionRepository
 from app.repositories.users import UserRecord, UserRepository
 from app.services.backtest import BacktestService
@@ -114,6 +117,9 @@ def get_strategy_definition_service(request: Request) -> StrategyDefinitionServi
         instruments=InstrumentRepository(engine),
         market=cast(MarketDataService, request.app.state.market_service),
         providers=cast(ProviderRegistry, request.app.state.provider_registry),
+        signals=StrategyDefinitionSignalRepository(engine),
+        paper=cast(PaperTradingService, request.app.state.paper_service),
+        live=cast(LiveTradingService, request.app.state.live_service),
     )
 
 

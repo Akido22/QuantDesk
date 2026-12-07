@@ -10,8 +10,13 @@ from app.data.providers.registry import ProviderRegistry
 from app.models.market import Timeframe
 from app.models.strategy_definitions import StrategyDefinitionRecord
 from app.repositories.instruments import InstrumentRepository
+from app.repositories.strategy_definition_signals import (
+    StrategyDefinitionSignalRepository,
+)
 from app.repositories.strategy_definitions import StrategyDefinitionRepository
+from app.services.live import LiveOrderRequest, LiveTradingError, LiveTradingService
 from app.services.market_data import MarketDataService
+from app.services.paper import OrderRequest, PaperTradingError, PaperTradingService
 from sdk.composite import (
     IndicatorRule,
     composite_signal,
@@ -35,11 +40,17 @@ class StrategyDefinitionService:
         instruments: InstrumentRepository,
         market: MarketDataService,
         providers: ProviderRegistry,
+        signals: StrategyDefinitionSignalRepository,
+        paper: PaperTradingService,
+        live: LiveTradingService,
     ) -> None:
         self._definitions = definitions
         self._instruments = instruments
         self._market = market
         self._providers = providers
+        self._signals = signals
+        self._paper = paper
+        self._live = live
 
     def list_all(self) -> list[tuple[StrategyDefinitionRecord, str]]:
         result: list[tuple[StrategyDefinitionRecord, str]] = []
@@ -178,6 +189,108 @@ class StrategyDefinitionService:
             "take": None if signal is None else signal.take,
         }
 
+    def history(self, definition_id: int) -> list[Any]:
+        self.get(definition_id)
+        return list(self._signals.list(definition_id))
+
+    def execute(
+        self,
+        definition_id: int,
+        *,
+        qty: float,
+        confirm: bool,
+        actor: str,
+    ) -> dict[str, Any]:
+        if not confirm:
+            raise StrategyDefinitionError("execution requires confirm=true")
+        record, symbol = self.get(definition_id)
+        if record.mode == "signal":
+            raise StrategyDefinitionError(
+                "this strategy is in signal mode; switch to paper or live"
+            )
+        if qty <= 0:
+            raise StrategyDefinitionError("qty must be positive")
+        scan = self.scan(definition_id)
+        if scan["side"] is None:
+            raise StrategyDefinitionError("no signal to execute")
+        side = str(scan["side"])
+        entry = float(scan["entry"])
+        stop = float(scan["stop"])
+        take = float(scan["take"])
+        reasons = [str(item) for item in scan["reasons"]]
+        order_ref: str | None = None
+        try:
+            if record.mode == "paper":
+                order = self._paper.place_order(
+                    OrderRequest(
+                        instrument_id=record.instrument_id,
+                        side=side,
+                        qty=qty,
+                        timeframe=record.timeframe,
+                        stop=stop,
+                        take=take,
+                        strategy_id=None,
+                    ),
+                    actor=actor,
+                )
+                order_ref = str(order.get("id"))
+                status = "paper"
+                message = None
+            else:
+                instrument = self._instruments.get(record.instrument_id)
+                live_symbol = _live_symbol(instrument, symbol, self._live)
+                result = self._live.place_order(
+                    LiveOrderRequest(
+                        symbol=live_symbol,
+                        side=side,
+                        qty=qty,
+                        stop=stop,
+                        take=take,
+                    ),
+                    actor=actor,
+                )
+                order_ref = str(result.get("order_id"))
+                status = "live"
+                message = None
+        except (PaperTradingError, LiveTradingError) as exc:
+            self._signals.create(
+                definition_id=definition_id,
+                instrument_id=record.instrument_id,
+                side=side,
+                entry=entry,
+                stop=stop,
+                take=take,
+                confidence=float(scan["confidence"]),
+                qty=qty,
+                reasons=reasons,
+                status="rejected",
+                order_ref=None,
+                message=str(exc),
+            )
+            raise StrategyDefinitionError(str(exc)) from exc
+        self._signals.create(
+            definition_id=definition_id,
+            instrument_id=record.instrument_id,
+            side=side,
+            entry=entry,
+            stop=stop,
+            take=take,
+            confidence=float(scan["confidence"]),
+            qty=qty,
+            reasons=reasons,
+            status=status,
+            order_ref=order_ref,
+            message=message,
+        )
+        return {
+            "definition_id": definition_id,
+            "side": side,
+            "qty": qty,
+            "status": status,
+            "order_ref": order_ref,
+            "message": message,
+        }
+
     def _validate(
         self,
         instrument_id: int,
@@ -218,6 +331,23 @@ def _rules(raw: list[dict[str, object]] | tuple[dict[str, object], ...]) -> list
             raise StrategyDefinitionError(f"invalid rule: {exc}") from exc
         result.append(rule)
     return result
+
+
+def _live_symbol(instrument: object, fallback: str, live: object) -> str:
+    sources = getattr(instrument, "sources", ())
+    broker = None
+    try:
+        status = live.status()  # type: ignore[attr-defined]
+        broker = status.get("broker") if isinstance(status, dict) else None
+    except Exception:
+        broker = None
+    for source in sources:
+        if broker is not None and getattr(source, "provider", None) == broker:
+            return str(getattr(source, "provider_symbol", fallback))
+    for source in sources:
+        if getattr(source, "provider", None) == "mt5":
+            return str(getattr(source, "provider_symbol", fallback))
+    return fallback.split(":", 1)[-1].removesuffix("=X").upper()
 
 
 __all__ = [

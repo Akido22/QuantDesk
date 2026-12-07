@@ -160,3 +160,50 @@ def test_indicator_catalog_contains_alligator(
     catalog = {item["kind"]: item for item in response.json()}
     assert {"macd", "alligator", "rsi"} <= set(catalog)
     assert catalog["alligator"]["conditions"] == ["bullish", "bearish"]
+
+
+def test_execute_paper_requires_confirm_and_records_history(
+    strategy_client: TestClient, auth_headers: dict[str, str], settings: Settings
+) -> None:
+    instrument_id = sber_id(strategy_client, auth_headers)
+    store = ParquetStore(settings.data_dir)
+    store.write_silver_bars(
+        instrument_id=instrument_id,
+        timeframe=Timeframe.H1,
+        bars=make_bars(instrument_id, start=datetime(2026, 1, 1, tzinfo=UTC)),
+        source="test",
+        is_delayed=False,
+        volume_unit="shares",
+    )
+    created = strategy_client.post(
+        "/api/v1/strategies/definitions",
+        headers=auth_headers,
+        json=create_body(instrument_id, mode="paper"),
+    )
+    assert created.status_code == 201, created.text
+    definition_id = created.json()["id"]
+
+    no_confirm = strategy_client.post(
+        f"/api/v1/strategies/definitions/{definition_id}/execute",
+        headers=auth_headers,
+        json={"qty": 1, "confirm": False},
+    )
+    assert no_confirm.status_code == 400
+    assert "confirm" in no_confirm.json()["detail"]
+
+    executed = strategy_client.post(
+        f"/api/v1/strategies/definitions/{definition_id}/execute",
+        headers=auth_headers,
+        json={"qty": 1, "confirm": True},
+    )
+    assert executed.status_code == 200, executed.text
+    body = executed.json()
+    assert body["status"] == "paper"
+    assert body["order_ref"] is not None
+
+    history = strategy_client.get(
+        f"/api/v1/strategies/definitions/{definition_id}/signals",
+        headers=auth_headers,
+    )
+    assert history.status_code == 200
+    assert [item["status"] for item in history.json()] == ["paper"]

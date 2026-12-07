@@ -63,6 +63,37 @@ class StrategyDefinitionUpdate(BaseModel):
     status: DefinitionStatus | None = None
 
 
+class StrategyExecuteIn(BaseModel):
+    qty: float = Field(gt=0, le=1_000_000)
+    confirm: bool = False
+
+
+class StrategyExecuteOut(BaseModel):
+    definition_id: int
+    side: str
+    qty: float
+    status: str
+    order_ref: str | None
+    message: str | None
+
+
+class StrategySignalOut(BaseModel):
+    id: int
+    definition_id: int
+    instrument_id: int
+    side: str
+    entry: float
+    stop: float
+    take: float
+    confidence: float
+    qty: float
+    reasons: list[str]
+    status: str
+    order_ref: str | None
+    message: str | None
+    created_at: datetime
+
+
 class StrategyDefinitionOut(BaseModel):
     id: int
     name: str
@@ -104,5 +135,8 @@ __all__ = [
     "StrategyDefinitionCreate",
     "StrategyDefinitionOut",
     "StrategyDefinitionUpdate",
+    "StrategyExecuteIn",
+    "StrategyExecuteOut",
     "StrategyScanOut",
+    "StrategySignalOut",
 ]

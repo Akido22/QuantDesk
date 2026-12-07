@@ -27,6 +27,7 @@ EXPECTED_VERSIONS = [
     "0008_m6_fill_exec_ids",
     "0009_tbank_market_data",
     "0010_strategy_definitions",
+    "0011_strategy_definition_signals",
 ]
 
 EXPECTED_TABLES = {

@@ -4,6 +4,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import {
   createStrategyDefinition,
   deleteStrategyDefinition,
+  executeStrategyDefinition,
+  fetchStrategyDefinitionSignals,
   fetchIndicatorCatalog,
   fetchStrategyDefinitions,
   scanStrategyDefinition,
@@ -12,7 +14,9 @@ import type {
   IndicatorInfo,
   StrategyDefinition,
   StrategyDefinitionCreate,
+  StrategyExecution,
   StrategyScan,
+  StrategySignalRecord,
 } from "../api/strategyDefinitions";
 
 export function useIndicatorCatalog(): UseQueryResult<IndicatorInfo[]> {
@@ -54,5 +58,31 @@ export function useDeleteStrategyDefinition() {
 export function useScanStrategyDefinition() {
   return useMutation<StrategyScan, Error, number>({
     mutationFn: scanStrategyDefinition,
+  });
+}
+
+export function useExecuteStrategyDefinition() {
+  const queryClient = useQueryClient();
+  return useMutation<
+    StrategyExecution,
+    Error,
+    { id: number; qty: number }
+  >({
+    mutationFn: ({ id, qty }) => executeStrategyDefinition(id, qty),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["strategy-definition-signals", variables.id],
+      });
+    },
+  });
+}
+
+export function useStrategyDefinitionSignals(
+  id: number,
+): UseQueryResult<StrategySignalRecord[]> {
+  return useQuery<StrategySignalRecord[]>({
+    queryKey: ["strategy-definition-signals", id],
+    queryFn: () => fetchStrategyDefinitionSignals(id),
+    staleTime: 5_000,
   });
 }

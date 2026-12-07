@@ -380,4 +380,10 @@ export const en: Record<TranslationKey, string> = {
   "strategies.direction.sell": "Sell only",
   "strategies.scan.noSignal": "No signal",
   "strategies.scan.summary": "Matches: {matches} · bars: {bars} · source: {source}",
+  "strategies.history": "History",
+  "strategies.execute.confirm": "Execute the current signal?",
+  "strategies.execute.done": "Executed: {side} {qty} · {status}",
+  "strategies.execute.qty": "Quantity",
+  "strategies.execute.paper": "To paper",
+  "strategies.execute.live": "To live",
 };

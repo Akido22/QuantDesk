@@ -18,7 +18,10 @@ from app.api.strategy_definition_schemas import (
     StrategyDefinitionCreate,
     StrategyDefinitionOut,
     StrategyDefinitionUpdate,
+    StrategyExecuteIn,
+    StrategyExecuteOut,
     StrategyScanOut,
+    StrategySignalOut,
 )
 from app.models.strategy_definitions import StrategyDefinitionRecord
 from app.services.strategy_definitions import (
@@ -204,3 +207,69 @@ def scan_definition(
     except StrategyDefinitionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return StrategyScanOut(**result)
+
+
+@router.post(
+    "/strategies/definitions/{definition_id}/execute",
+    response_model=StrategyExecuteOut,
+    summary="Execute the current signal in paper or live mode",
+    responses={
+        401: {"description": "Missing token"},
+        403: {"description": "Admin only"},
+        404: {"description": "Unknown strategy"},
+    },
+)
+def execute_definition(
+    definition_id: int,
+    body: StrategyExecuteIn,
+    service: DefinitionServiceDep,
+    admin: CurrentAdmin,
+) -> StrategyExecuteOut:
+    try:
+        result = service.execute(
+            definition_id,
+            qty=body.qty,
+            confirm=body.confirm,
+            actor=admin.email,
+        )
+    except StrategyDefinitionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except StrategyDefinitionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return StrategyExecuteOut(**result)
+
+
+@router.get(
+    "/strategies/definitions/{definition_id}/signals",
+    response_model=list[StrategySignalOut],
+    summary="Execution history of a composite strategy",
+    responses={401: {"description": "Missing token"}, 404: {"description": "Unknown strategy"}},
+)
+def definition_signals(
+    definition_id: int,
+    service: DefinitionServiceDep,
+    _user: CurrentUser,
+) -> list[StrategySignalOut]:
+    try:
+        records = service.history(definition_id)
+    except StrategyDefinitionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return [
+        StrategySignalOut(
+            id=record.id,
+            definition_id=record.definition_id,
+            instrument_id=record.instrument_id,
+            side=record.side,
+            entry=record.entry,
+            stop=record.stop,
+            take=record.take,
+            confidence=record.confidence,
+            qty=record.qty,
+            reasons=list(record.reasons),
+            status=record.status,
+            order_ref=record.order_ref,
+            message=record.message,
+            created_at=datetime.fromisoformat(record.created_at),
+        )
+        for record in records
+    ]

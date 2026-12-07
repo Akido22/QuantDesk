@@ -96,8 +96,50 @@ export function deleteStrategyDefinition(id: number): Promise<void> {
   return apiRequest<void>(`/strategies/definitions/${id}`, { method: "DELETE" });
 }
 
+export function executeStrategyDefinition(
+  id: number,
+  qty: number,
+): Promise<StrategyExecution> {
+  return apiRequest<StrategyExecution>(`/strategies/definitions/${id}/execute`, {
+    method: "POST",
+    body: JSON.stringify({ qty, confirm: true }),
+  });
+}
+
+export function fetchStrategyDefinitionSignals(
+  id: number,
+): Promise<StrategySignalRecord[]> {
+  return apiRequest<StrategySignalRecord[]>(`/strategies/definitions/${id}/signals`);
+}
+
 export function scanStrategyDefinition(id: number): Promise<StrategyScan> {
   return apiRequest<StrategyScan>(`/strategies/definitions/${id}/scan`, {
     method: "POST",
   });
+}
+
+export interface StrategyExecution {
+  definition_id: number;
+  side: string;
+  qty: number;
+  status: string;
+  order_ref: string | null;
+  message: string | null;
+}
+
+export interface StrategySignalRecord {
+  id: number;
+  definition_id: number;
+  instrument_id: number;
+  side: string;
+  entry: number;
+  stop: number;
+  take: number;
+  confidence: number;
+  qty: number;
+  reasons: string[];
+  status: string;
+  order_ref: string | null;
+  message: string | null;
+  created_at: string;
 }

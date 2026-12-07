@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    460 passed (coverage 90%)
+pytest                                    463 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -429,6 +429,15 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Список карточек, Scan с причинами/entry-stop-take, Delete.
 - typecheck/build/Vitest 11 зелёные; 460 passed, ruff/mypy чисто.
 - **Дальше:** этап 4 — paper/live-исполнение и история.
+
+### 35. Конструктор стратегий — этап 4 (ADR-028)
+
+- Миграция `0011_strategy_definition_signals`: paper/live/rejected, order_ref, message.
+- `POST /{id}/execute` с обязательным `confirm=true`; signal-режим запрещён.
+- Paper — через `PaperTradingService`; live — через `LiveTradingService` (enable/arm).
+- Live-символ: source активного брокера → MT5 → префикс без `=X`.
+- UI: qty, кнопки «В paper»/«В live», подтверждение, история на карточке.
+- 463 passed, ruff/mypy, frontend typecheck/build/11 unit.
 
 ## В работе
 
