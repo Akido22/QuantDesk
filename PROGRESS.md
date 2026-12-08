@@ -475,6 +475,13 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Ручной прогон: 130 партиций synced, 0 failed; EURUSD 15m свежие до 06:45 UTC.
 - Watchdog продолжает перезапускать упавшие API/worker/UI/MT5.
 
+### 40. Refresh каждые 2 минуты
+
+- `QUANTDESK_MARKET_REFRESH_MINUTES` (default 2, 1..60); crontab строится при старте worker.
+- Lock `market:refresh` (TTL 10 мин) не даёт циклам накладываться.
+- Проверено: worker PID 740, первый цикл — 130 партиций за **28 с**, data fresh.
+- 2 минуты — агрессивно (≈65 запросов/мин); при rate-limit вернуть 10–15.
+
 ## В работе
 
 - M7 закрыт; IBKR снят с scope (ADR-022), e2e пройден локально и в CI.

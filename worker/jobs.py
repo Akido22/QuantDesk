@@ -10,6 +10,7 @@ Backtest and optimization jobs arrive in M3–M4.
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime
 
 import huey as huey_module
@@ -61,10 +62,17 @@ def register_jobs(queue: huey_module.Huey) -> None:
         finally:
             engine.dispose()
 
-    @queue.periodic_task(crontab(minute="*/30"))
+    from app.core.config import Settings as _Settings
+
+    _refresh_minutes = _Settings().market_refresh_minutes
+    _refresh_schedule = (
+        crontab(minute="*") if _refresh_minutes == 1 else crontab(minute=f"*/{_refresh_minutes}")
+    )
+
+    @queue.periodic_task(_refresh_schedule)
     def refresh_market_data() -> dict[str, int]:
         """Refresh existing 15m/1h partitions; never creates new ones."""
-        from datetime import UTC, datetime
+        from datetime import UTC, datetime, timedelta
 
         from app.core.config import Settings
         from app.data.db import create_db_engine
@@ -75,12 +83,22 @@ def register_jobs(queue: huey_module.Huey) -> None:
         from app.models.market import Timeframe
         from app.repositories.ingest_runs import IngestRunRepository
         from app.repositories.instruments import InstrumentRepository
+        from app.repositories.locks import LockRepository
         from app.services.market_data import MarketDataService
 
         settings = Settings()
         if not settings.market_refresh_enabled:
             return {"synced": 0, "failed": 0}
         engine = create_db_engine(settings.database_path)
+        locks = LockRepository(engine)
+        owner = f"market-refresh:{os.getpid()}"
+        try:
+            if not locks.acquire("market:refresh", owner, timedelta(minutes=10)):
+                logger.info("market refresh skipped: another cycle is running")
+                return {"synced": 0, "failed": 0}
+        except Exception:
+            engine.dispose()
+            raise
         registry = ProviderRegistry(settings)
         try:
             apply_migrations(engine)
@@ -120,5 +138,6 @@ def register_jobs(queue: huey_module.Huey) -> None:
             logger.info("market refresh finished", extra={"synced": synced, "failed": failed})
             return {"synced": synced, "failed": failed}
         finally:
+            locks.release("market:refresh", owner)
             registry.close()
             engine.dispose()
