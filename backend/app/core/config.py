@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     market_refresh_enabled: bool = True
     market_refresh_days: int = Field(default=2, ge=1, le=30)
     #: Worker refresh cadence; 2 minutes by default, 1..60.
-    market_refresh_minutes: int = Field(default=2, ge=1, le=60)
+    market_refresh_minutes: int = Field(default=5, ge=1, le=60)
     #: MOEX (iss.moex.com) ships a chain that some networks cannot verify
     #: (corporate TLS inspection). Disabling is a diagnostic escape hatch only:
     #: it is logged as a warning and must stay `true` in production (ADR-003).
