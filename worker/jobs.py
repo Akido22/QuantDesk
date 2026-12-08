@@ -141,3 +141,71 @@ def register_jobs(queue: huey_module.Huey) -> None:
             locks.release("market:refresh", owner)
             registry.close()
             engine.dispose()
+
+    _screener_minutes = _Settings().screener_auto_minutes
+    _screener_schedule = (
+        crontab(minute="*") if _screener_minutes == 1 else crontab(minute=f"*/{_screener_minutes}")
+    )
+
+    @queue.periodic_task(_screener_schedule)
+    def run_screener_auto() -> dict[str, int]:
+        """Run the built-in screener over all instruments and notify."""
+        from datetime import UTC, datetime, timedelta
+
+        from app.core.config import Settings
+        from app.data.db import create_db_engine
+        from app.data.duckdb_query import BarQueryEngine
+        from app.data.migrations import apply_migrations
+        from app.data.parquet_store import ParquetStore
+        from app.models.market import Timeframe
+        from app.repositories.instruments import InstrumentRepository
+        from app.repositories.locks import LockRepository
+        from app.repositories.signals import SignalRepository
+        from app.repositories.strategies import StrategyRepository
+        from app.services.notifications import build_notifier
+        from app.services.screener import ScreenerService
+
+        settings = Settings()
+        if not settings.screener_auto_enabled:
+            return {"signals": 0, "errors": 0}
+        engine = create_db_engine(settings.database_path)
+        locks = LockRepository(engine)
+        owner = f"screener-auto:{os.getpid()}"
+        try:
+            if not locks.acquire("screener:auto", owner, timedelta(minutes=10)):
+                logger.info("auto screener skipped: another cycle is running")
+                return {"signals": 0, "errors": 0}
+        except Exception:
+            engine.dispose()
+            raise
+        notifier = build_notifier(settings)
+        try:
+            apply_migrations(engine)
+            service = ScreenerService(
+                bar_engine=BarQueryEngine(ParquetStore(settings.data_dir)),
+                instruments=InstrumentRepository(engine),
+                strategies=StrategyRepository(engine),
+                signals=SignalRepository(engine),
+                notifier=notifier,
+                cooldown_hours=settings.screener_cooldown_hours,
+                signal_ttl_hours=settings.screener_signal_ttl_hours,
+                max_bars=settings.screener_max_bars,
+            )
+            outcome = service.run(Timeframe.H1, now=datetime.now(UTC))
+            logger.info(
+                "auto screener finished",
+                extra={
+                    "created": outcome.signals_created,
+                    "skipped": outcome.signals_skipped,
+                    "errors": outcome.errors,
+                },
+            )
+            return {
+                "signals": outcome.signals_created,
+                "skipped": outcome.signals_skipped,
+                "errors": outcome.errors,
+            }
+        finally:
+            notifier.close()
+            locks.release("screener:auto", owner)
+            engine.dispose()

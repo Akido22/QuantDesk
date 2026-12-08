@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     screener_signal_ttl_hours: int = Field(default=24, ge=1, le=720)
     #: Bars per instrument loaded into one screener pass.
     screener_max_bars: int = Field(default=750, ge=100, le=5000)
+    #: Worker auto-screener: on by default, same cadence as data refresh.
+    screener_auto_enabled: bool = True
+    screener_auto_minutes: int = Field(default=5, ge=1, le=60)
 
     # -- paper trading (M5) ---------------------------------------------------
     #: Commission charged by the paper simulator, basis points per fill.
