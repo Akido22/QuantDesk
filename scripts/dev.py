@@ -34,6 +34,26 @@ UI_PORT = 5173
 BRIDGE_PORT = 6600
 
 
+def acquire_single_instance() -> object | None:
+    """Hold a byte-range lock so only one launcher owns the stack."""
+    lock_path = LOGS / "dev.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a+b")
+    handle.seek(0, os.SEEK_END)
+    if handle.tell() == 0:
+        handle.write(b"0")
+        handle.flush()
+    handle.seek(0)
+    try:
+        import msvcrt
+
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
 def port_busy(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.settimeout(0.3)
@@ -83,6 +103,12 @@ def main() -> int:
         print("Нет .env: сначала запусти run_dev.ps1 один раз или создай .env из .env.example")
         return 1
     LOGS.mkdir(parents=True, exist_ok=True)
+    lock = acquire_single_instance()
+    if lock is None:
+        print("QuantDesk уже запущен (другой dev.py держит lock) — открываю UI")
+        if "--no-browser" not in sys.argv:
+            webbrowser.open(f"http://127.0.0.1:{UI_PORT}/login")
+        return 0
 
     env = dict(os.environ)
     env["PYTHONPATH"] = f"{ROOT / 'backend'};{ROOT}"
