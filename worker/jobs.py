@@ -60,3 +60,65 @@ def register_jobs(queue: huey_module.Huey) -> None:
             build_paper_service(settings, engine).process_pending_orders()
         finally:
             engine.dispose()
+
+    @queue.periodic_task(crontab(minute="*/30"))
+    def refresh_market_data() -> dict[str, int]:
+        """Refresh existing 15m/1h partitions; never creates new ones."""
+        from datetime import UTC, datetime
+
+        from app.core.config import Settings
+        from app.data.db import create_db_engine
+        from app.data.duckdb_query import BarQueryEngine
+        from app.data.migrations import apply_migrations
+        from app.data.parquet_store import ParquetStore
+        from app.data.providers.registry import ProviderRegistry
+        from app.models.market import Timeframe
+        from app.repositories.ingest_runs import IngestRunRepository
+        from app.repositories.instruments import InstrumentRepository
+        from app.services.market_data import MarketDataService
+
+        settings = Settings()
+        if not settings.market_refresh_enabled:
+            return {"synced": 0, "failed": 0}
+        engine = create_db_engine(settings.database_path)
+        registry = ProviderRegistry(settings)
+        try:
+            apply_migrations(engine)
+            store = ParquetStore(settings.data_dir)
+            bar_engine = BarQueryEngine(store)
+            repository = InstrumentRepository(engine)
+            service = MarketDataService(
+                store=store,
+                bar_engine=bar_engine,
+                registry=registry,
+                instruments=repository,
+                ingest_runs=IngestRunRepository(engine),
+                default_days=settings.market_refresh_days,
+                max_bars=settings.max_bars_per_request,
+            )
+            synced = 0
+            failed = 0
+            for instrument in repository.list_active():
+                for timeframe in (Timeframe.M15, Timeframe.H1):
+                    depth = bar_engine.depth(instrument.id, timeframe)
+                    if depth.bars == 0:
+                        continue
+                    try:
+                        service.sync(
+                            instrument.id,
+                            timeframe,
+                            days=settings.market_refresh_days,
+                            now=datetime.now(UTC),
+                        )
+                        synced += 1
+                    except Exception:
+                        failed += 1
+                        logger.exception(
+                            "market refresh failed",
+                            extra={"instrument": instrument.symbol, "timeframe": timeframe.value},
+                        )
+            logger.info("market refresh finished", extra={"synced": synced, "failed": failed})
+            return {"synced": synced, "failed": failed}
+        finally:
+            registry.close()
+            engine.dispose()

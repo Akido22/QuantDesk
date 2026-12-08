@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     ingest_default_days: int = Field(default=180, ge=1, le=3650)
     #: Safety net against a runaway pagination loop.
     max_bars_per_request: int = Field(default=20000, ge=100, le=200000)
+    #: Refresh existing 15m/1h partitions from the worker every 30 minutes.
+    market_refresh_enabled: bool = True
+    market_refresh_days: int = Field(default=2, ge=1, le=30)
     #: MOEX (iss.moex.com) ships a chain that some networks cannot verify
     #: (corporate TLS inspection). Disabling is a diagnostic escape hatch only:
     #: it is logged as a warning and must stay `true` in production (ADR-003).
