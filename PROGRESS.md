@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    467 passed (coverage 90%)
+pytest                                    470 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -524,6 +524,14 @@ Mainnet-ключи не используются, ордера на mainnet не
 - В портфеле — строки инструмент + стратегия + вес (2..8), сумма ≤ 100%.
 - Submit: `strategy_key=portfolio`, `allocations[]`; ошибки min/weight в UI.
 - i18n RU/EN, typecheck/build/Vitest 11 зелёные; backend 467 passed.
+
+### 46. Bybit data + realtime (ADR-031)
+
+- `BybitProvider`: public spot klines, 1m–1M, primary crypto source.
+- Migration 0012: bybit source для всех BINANCE:*, Binance — fallback.
+- `BybitMarketStream`: WS spot klines 15m/1h, `confirm=true` → silver + WS bar.
+- Config `QUANTDESK_REALTIME_PROVIDER` (default bybit); Binance остаётся опцией.
+- Проверено: `realtime bybit connected`, 35 подписок, schema 0012; 470 passed.
 
 ## В работе
 

@@ -69,7 +69,7 @@ from app.services.paper import (
     PaperTradingError,
     PaperTradingService,
 )
-from app.services.realtime import RealtimeMarketStream
+from app.services.realtime import BybitMarketStream, RealtimeMarketStream
 from app.services.screener import ScreenerService, UnknownStrategyError
 from app.services.status import StatusService
 from engine.execution import ExecutionBroker
@@ -205,8 +205,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         realtime_task: asyncio.Task[None] | None = None
         if resolved.realtime_enabled and resolved.env != "test":
+            stream_class = (
+                BybitMarketStream if resolved.realtime_provider == "bybit" else RealtimeMarketStream
+            )
             realtime_task = asyncio.create_task(
-                RealtimeMarketStream(
+                stream_class(
                     store=store,
                     instruments=InstrumentRepository(engine),
                     hub=hub,

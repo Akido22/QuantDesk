@@ -28,6 +28,7 @@ EXPECTED_VERSIONS = [
     "0009_tbank_market_data",
     "0010_strategy_definitions",
     "0011_strategy_definition_signals",
+    "0012_bybit_market_data",
 ]
 
 EXPECTED_TABLES = {

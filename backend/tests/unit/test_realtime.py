@@ -5,7 +5,7 @@ from pathlib import Path
 
 from app.data.parquet_store import ParquetStore
 from app.models.market import Bar, Timeframe
-from app.services.realtime import parse_kline
+from app.services.realtime import parse_bybit_kline, parse_kline
 
 
 def _bar(instrument_id: int, ts: datetime) -> Bar:
@@ -80,3 +80,23 @@ def test_append_silver_bar_deduplicates(tmp_path: Path) -> None:
         )
         is None
     )
+
+
+def test_parse_bybit_closed_kline() -> None:
+    payload = {
+        "confirm": True,
+        "start": 1767225600000,
+        "open": "100.0",
+        "high": "101.0",
+        "low": "99.0",
+        "close": "100.5",
+        "volume": "10.0",
+    }
+    bar = parse_bybit_kline(payload, 1)
+    assert bar is not None
+    assert bar.close == 100.5
+    assert bar.is_closed is True
+
+
+def test_parse_bybit_open_kline_is_ignored() -> None:
+    assert parse_bybit_kline({"confirm": False}, 1) is None

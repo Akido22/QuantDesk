@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Iterable
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -25,6 +26,7 @@ from app.services.hub import ConnectionManager
 logger = logging.getLogger(__name__)
 
 BINANCE_WS = "wss://stream.binance.com:9443/stream?streams="
+BYBIT_WS = "wss://stream.bybit.com/v5/public/spot"
 INTERVALS: dict[Timeframe, str] = {
     Timeframe.M15: "15m",
     Timeframe.H1: "1h",
@@ -176,4 +178,163 @@ class RealtimeMarketStream:
             return
 
 
-__all__ = ["RealtimeMarketStream", "parse_kline"]
+class BybitMarketStream:
+    """Bybit spot public klines; same persist/broadcast contract as Binance."""
+
+    def __init__(
+        self,
+        *,
+        store: ParquetStore,
+        instruments: InstrumentRepository,
+        hub: ConnectionManager,
+        timeframes: Iterable[Timeframe] = (Timeframe.M15, Timeframe.H1),
+    ) -> None:
+        self._store = store
+        self._instruments = instruments
+        self._hub = hub
+        self._timeframes = tuple(timeframes)
+
+    def subscriptions(self) -> dict[str, tuple[int, Timeframe]]:
+        result: dict[str, tuple[int, Timeframe]] = {}
+        for instrument in self._instruments.list_active():
+            source = next(
+                (item for item in instrument.sources if item.provider == "bybit"),
+                None,
+            )
+            if source is None:
+                continue
+            symbol = source.provider_symbol.upper()
+            for timeframe in self._timeframes:
+                if not self._store.has_silver(instrument.id, timeframe):
+                    continue
+                interval = "15" if timeframe is Timeframe.M15 else "60"
+                result[f"kline.{interval}.{symbol}"] = (instrument.id, timeframe)
+        return result
+
+    async def run(self, stop_event: asyncio.Event) -> None:
+        while not stop_event.is_set():
+            subscriptions = await run_in_threadpool(self.subscriptions)
+            if not subscriptions:
+                await self._wait(stop_event, 30)
+                continue
+            topics = list(subscriptions)
+            if stop_event.is_set():
+                return
+            await self._run_batch(topics, subscriptions, stop_event)
+
+    async def _run_batch(
+        self,
+        topics: list[str],
+        mapping: dict[str, tuple[int, Timeframe]],
+        stop_event: asyncio.Event,
+    ) -> None:
+        try:
+            async with websockets.connect(BYBIT_WS, ping_interval=None) as socket:
+                logger.info("realtime bybit connected", extra={"topics": len(topics)})
+                for start in range(0, len(topics), 10):
+                    chunk = topics[start : start + 10]
+                    await socket.send(json.dumps({"op": "subscribe", "args": chunk}))
+                    await asyncio.sleep(0.2)
+                ping_task = asyncio.create_task(self._ping(socket, stop_event))
+                try:
+                    while not stop_event.is_set():
+                        try:
+                            raw = await asyncio.wait_for(socket.recv(), timeout=30)
+                        except TimeoutError:
+                            continue
+                        await self._handle(raw, mapping)
+                finally:
+                    ping_task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await ping_task
+        except Exception:
+            logger.warning("realtime bybit disconnected; retrying", exc_info=True)
+            await self._wait(stop_event, 5)
+
+    async def _ping(self, socket: Any, stop_event: asyncio.Event) -> None:
+        while not stop_event.is_set():
+            await asyncio.sleep(20)
+            try:
+                await socket.send(json.dumps({"op": "ping"}))
+            except Exception:
+                return
+
+    async def _handle(self, raw: str | bytes, mapping: dict[str, tuple[int, Timeframe]]) -> None:
+        try:
+            message = cast(dict[str, Any], json.loads(raw))
+        except (json.JSONDecodeError, TypeError):
+            return
+        topic = message.get("topic")
+        data = message.get("data")
+        if not isinstance(topic, str) or not isinstance(data, list):
+            return
+        target = mapping.get(topic)
+        if target is None:
+            return
+        instrument_id, timeframe = target
+        for entry in data:
+            if not isinstance(entry, dict):
+                continue
+            bar = parse_bybit_kline(entry, instrument_id)
+            if bar is None:
+                continue
+            try:
+                path = await run_in_threadpool(
+                    self._store.append_silver_bar,
+                    instrument_id=instrument_id,
+                    timeframe=timeframe,
+                    bar=bar,
+                    source="bybit",
+                    is_delayed=False,
+                    volume_unit="base",
+                )
+            except Exception:
+                logger.exception("realtime bybit bar persist failed")
+                continue
+            if path is None:
+                continue
+            await self._hub.broadcast(
+                {
+                    "type": "bar",
+                    "data": {
+                        "instrument_id": instrument_id,
+                        "timeframe": timeframe.value,
+                        "ts": bar.ts.isoformat(),
+                        "open": bar.open,
+                        "high": bar.high,
+                        "low": bar.low,
+                        "close": bar.close,
+                        "volume": bar.volume,
+                        "source": "bybit",
+                        "is_closed": True,
+                    },
+                }
+            )
+
+    @staticmethod
+    async def _wait(stop_event: asyncio.Event, seconds: float) -> None:
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=seconds)
+        except TimeoutError:
+            return
+
+
+def parse_bybit_kline(payload: dict[str, Any], instrument_id: int) -> Bar | None:
+    if not bool(payload.get("confirm")):
+        return None
+    try:
+        return Bar(
+            instrument_id=instrument_id,
+            ts=datetime.fromtimestamp(int(payload["start"]) / 1000, tz=UTC),
+            open=float(payload["open"]),
+            high=float(payload["high"]),
+            low=float(payload["low"]),
+            close=float(payload["close"]),
+            volume=float(payload["volume"]),
+            is_closed=True,
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+__all__ = ["BybitMarketStream", "RealtimeMarketStream", "parse_bybit_kline", "parse_kline"]

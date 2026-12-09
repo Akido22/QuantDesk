@@ -78,6 +78,8 @@ class Settings(BaseSettings):
     market_refresh_minutes: int = Field(default=5, ge=1, le=60)
     #: Binance WebSocket closed bars for 15m/1h (falls back to periodic refresh).
     realtime_enabled: bool = True
+    #: Real-time kline source; Binance remains available explicitly.
+    realtime_provider: Literal["binance", "bybit"] = "bybit"
     #: MOEX (iss.moex.com) ships a chain that some networks cannot verify
     #: (corporate TLS inspection). Disabling is a diagnostic escape hatch only:
     #: it is logged as a warning and must stay `true` in production (ADR-003).
