@@ -23,10 +23,11 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from time import perf_counter
-from typing import Protocol
+from typing import Protocol, cast
 
 import polars as pl
 
@@ -57,6 +58,8 @@ class BacktestConfig:
     participation: float = 1.0
     costs: CostModel = field(default_factory=CostModel)
     allow_shorts: bool = False
+    #: Optional per-instrument capital share for portfolio runs.
+    position_size_pct_by_instrument: Mapping[int, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.initial_cash <= 0:
@@ -73,6 +76,9 @@ class BacktestConfig:
             "max_holding_bars": self.max_holding_bars,
             "participation": self.participation,
             "allow_shorts": self.allow_shorts,
+            "position_size_pct_by_instrument": {
+                str(key): value for key, value in self.position_size_pct_by_instrument.items()
+            },
             "costs": {
                 "commission_bps": self.costs.commission_bps,
                 "spread_bps": self.costs.spread_bps,
@@ -106,8 +112,15 @@ class BacktestOutcome:
 
 
 class BacktestEngine:
-    def __init__(self, strategy: StrategyLike, config: BacktestConfig | None = None) -> None:
-        self._strategy = strategy
+    def __init__(
+        self,
+        strategy: StrategyLike | Mapping[int, StrategyLike],
+        config: BacktestConfig | None = None,
+    ) -> None:
+        self._strategies = dict(strategy) if isinstance(strategy, Mapping) else None
+        self._strategy: StrategyLike | None = (
+            None if self._strategies is not None else cast(StrategyLike, strategy)
+        )
         self._config = config or BacktestConfig()
 
     def run(self, bars_by_instrument: dict[int, list[BarEvent]]) -> BacktestOutcome:
@@ -129,8 +142,16 @@ class BacktestEngine:
         )
         signal_maps: dict[int, dict[datetime, StrategySignal]] = {}
         for instrument_id, bars in bars_by_instrument.items():
-            if bars:
-                signal_maps[instrument_id] = self._strategy.signals(_frame(bars))
+            if not bars:
+                continue
+            strategy = (
+                self._strategies.get(instrument_id)
+                if self._strategies is not None
+                else self._strategy
+            )
+            if strategy is None:
+                continue
+            signal_maps[instrument_id] = strategy.signals(_frame(bars))
 
         marks: dict[int, float] = {}
         pending: dict[int, PendingEntry] = {}
@@ -162,7 +183,10 @@ class BacktestEngine:
                     side = "sell"
                 else:
                     side = "buy"
-                available = portfolio.cash * config.position_size_pct / 100.0
+                pct = config.position_size_pct_by_instrument.get(
+                    bar.instrument_id, config.position_size_pct
+                )
+                available = portfolio.cash * pct / 100.0
                 if available <= 0 or bar.close <= 0:
                     continue
                 qty = available / bar.close

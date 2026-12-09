@@ -22,11 +22,12 @@ from sqlalchemy import Engine
 
 from app.data.parquet_store import ParquetStore
 from app.models.market import Timeframe
+from app.models.signals import StrategyRecord
 from app.repositories.instruments import InstrumentRepository
 from app.repositories.runs import RunRecord, RunRepository
 from app.repositories.strategies import StrategyRepository
 from app.services.bars import load_bars
-from engine.backtest import BacktestConfig, BacktestEngine, BacktestError
+from engine.backtest import BacktestConfig, BacktestEngine, BacktestError, StrategyLike
 from engine.costs import CostModel
 from engine.events import BarEvent
 from sdk.registry import create_strategy
@@ -47,6 +48,13 @@ class BacktestRunNotFoundError(LookupError):
 
 
 @dataclass(frozen=True, slots=True)
+class PortfolioAllocation:
+    instrument_id: int
+    strategy_key: str
+    weight_pct: float = 100.0
+
+
+@dataclass(frozen=True, slots=True)
 class BacktestParams:
     strategy_key: str
     instrument_ids: tuple[int, ...]
@@ -61,10 +69,22 @@ class BacktestParams:
     spread_bps: float = 2.0
     slippage_bps: float = 1.0
     allow_shorts: bool = False
+    allocations: tuple[PortfolioAllocation, ...] = ()
 
     def validate(self) -> None:
-        if not self.instrument_ids:
+        if not self.instrument_ids and not self.allocations:
             raise BacktestRequestError("at least one instrument is required")
+        if self.allocations:
+            ids = [item.instrument_id for item in self.allocations]
+            if len(ids) != len(set(ids)):
+                raise BacktestRequestError("allocations must use unique instruments")
+            total = sum(item.weight_pct for item in self.allocations)
+            if total > 100.0 + 1e-9:
+                raise BacktestRequestError("allocation weights must not exceed 100%")
+            if any(item.weight_pct <= 0 for item in self.allocations):
+                raise BacktestRequestError("allocation weights must be positive")
+            if any(not item.strategy_key for item in self.allocations):
+                raise BacktestRequestError("allocation strategy_key is required")
         if self.end < self.start:
             raise BacktestRequestError("end date must not be before start date")
         if (self.end - self.start).days > 5 * 365:
@@ -85,6 +105,9 @@ class BacktestParams:
             max_holding_bars=self.max_holding_bars,
             participation=self.participation,
             allow_shorts=self.allow_shorts,
+            position_size_pct_by_instrument={
+                item.instrument_id: item.weight_pct for item in self.allocations
+            },
             costs=CostModel(
                 commission_bps=self.commission_bps,
                 spread_bps=self.spread_bps,
@@ -131,20 +154,39 @@ class BacktestService:
 
     def run(self, params: BacktestParams) -> dict[str, Any]:
         params.validate()
-        strategy_record = self._strategies.get_by_key(params.strategy_key)
-        if strategy_record is None:
-            raise BacktestRequestError(f"unknown strategy {params.strategy_key!r}")
-        strategy = create_strategy(strategy_record.key, strategy_record.params)
+        strategy_map: dict[int, StrategyLike] | None = None
+        strategy_record: StrategyRecord | None = None
+        strategy: StrategyLike | None = None
+        if params.allocations:
+            strategy_map = {}
+            for allocation in params.allocations:
+                candidate = self._strategies.get_by_key(allocation.strategy_key)
+                if candidate is None:
+                    raise BacktestRequestError(f"unknown strategy {allocation.strategy_key!r}")
+                if strategy_record is None:
+                    strategy_record = candidate
+                strategy_map[allocation.instrument_id] = create_strategy(
+                    candidate.key, candidate.params
+                )
+            effective_ids = [item.instrument_id for item in params.allocations]
+        else:
+            strategy_record = self._strategies.get_by_key(params.strategy_key)
+            if strategy_record is None:
+                raise BacktestRequestError(f"unknown strategy {params.strategy_key!r}")
+            strategy = create_strategy(strategy_record.key, strategy_record.params)
+            effective_ids = list(params.instrument_ids)
+        if strategy_record is None:  # pragma: no cover - guarded above
+            raise BacktestRequestError("no strategy selected")
 
         instruments = []
         bars: dict[int, list[BarEvent]] = {}
         start_dt = datetime.combine(params.start, time.min, tzinfo=UTC)
         end_dt = datetime.combine(params.end, time.max, tzinfo=UTC)
-        for instrument_id in params.instrument_ids:
-            record = self._instruments.get(instrument_id)
-            if record is None:
+        for instrument_id in effective_ids:
+            instrument_record = self._instruments.get(instrument_id)
+            if instrument_record is None:
                 raise BacktestRequestError(f"unknown instrument id {instrument_id}")
-            instruments.append({"id": record.id, "symbol": record.symbol})
+            instruments.append({"id": instrument_record.id, "symbol": instrument_record.symbol})
             loaded = self._load_bars(instrument_id, params.timeframe, start_dt, end_dt)
             if loaded:
                 bars[instrument_id] = loaded
@@ -170,7 +212,10 @@ class BacktestService:
             },
         )
         try:
-            outcome = BacktestEngine(strategy, params.config()).run(bars)
+            engine_strategy = strategy_map if strategy_map is not None else strategy
+            if engine_strategy is None:  # pragma: no cover - guarded above
+                raise BacktestRequestError("no strategy selected")
+            outcome = BacktestEngine(engine_strategy, params.config()).run(bars)
         except BacktestError as exc:
             self._runs.finish(
                 run_id, status="failed", metrics={"error": str(exc)}, report_path=None
@@ -180,10 +225,18 @@ class BacktestService:
         report = {
             "run_id": run_id,
             "strategy": {
-                "key": strategy_record.key,
-                "name": strategy_record.name,
+                "key": "portfolio" if params.allocations else strategy_record.key,
+                "name": "Portfolio" if params.allocations else strategy_record.name,
                 "params": dict(params.config().as_dict()),
             },
+            "allocations": [
+                {
+                    "instrument_id": item.instrument_id,
+                    "strategy_key": item.strategy_key,
+                    "weight_pct": item.weight_pct,
+                }
+                for item in params.allocations
+            ],
             "params": params.as_dict(),
             "instruments": instruments,
             "timeframe": params.timeframe.value,
@@ -215,7 +268,7 @@ class BacktestService:
         return {
             "run_id": run_id,
             "status": "done",
-            "strategy_key": strategy_record.key,
+            "strategy_key": "portfolio" if params.allocations else strategy_record.key,
             "timeframe": params.timeframe.value,
             "period": {"start": params.start.isoformat(), "end": params.end.isoformat()},
             "instruments": instruments,

@@ -13,7 +13,7 @@ from app.data.parquet_store import ParquetStore
 from app.main import create_app
 from app.models.market import Bar, Timeframe
 from app.repositories.instruments import InstrumentRepository
-from tests.support import login
+from tests.support import login, make_bars
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -292,3 +292,35 @@ def test_comparison_equity_series(
     series = response.json()
     assert [item["run_id"] for item in series] == [first["run_id"], second["run_id"]]
     assert all(len(item["equity"]) > 1 for item in series)
+
+
+def test_portfolio_allocations_use_per_instrument_strategies(
+    backtest_client: TestClient, auth_headers: dict[str, str], settings: Settings
+) -> None:
+    instruments = backtest_client.get("/api/v1/instruments", headers=auth_headers).json()
+    ids = {item["symbol"]: int(item["id"]) for item in instruments}
+    sber, eur = ids["MOEX:SBER"], ids["YF:EURUSD=X"]
+    ParquetStore(settings.data_dir).write_silver_bars(
+        instrument_id=eur,
+        timeframe=Timeframe.H1,
+        bars=make_bars(eur, start=datetime(2026, 1, 1, tzinfo=UTC)),
+        source="test",
+        is_delayed=False,
+        volume_unit="base",
+    )
+    body = request_body(sber)
+    body["strategy_key"] = "portfolio"
+    body["instrument_ids"] = [sber, eur]
+    body["allocations"] = [
+        {"instrument_id": sber, "strategy_key": "ema_cross", "weight_pct": 50},
+        {"instrument_id": eur, "strategy_key": "rsi_reversion", "weight_pct": 50},
+    ]
+    response = backtest_client.post("/api/v1/backtests", headers=auth_headers, json=body)
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["strategy_key"] == "portfolio"
+    report = backtest_client.get(
+        f"/api/v1/backtests/{payload['run_id']}", headers=auth_headers
+    ).json()
+    assert report["strategy"]["key"] == "portfolio"
+    assert len(report["allocations"]) == 2

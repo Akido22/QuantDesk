@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    466 passed (coverage 90%)
+pytest                                    467 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -508,6 +508,15 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Fallback: periodic refresh 5 мин; reconnect WS через 5 с; env=test не подключается.
 - Проверено: `realtime binance connected`; 466 passed, typecheck/build.
 - **Ограничение:** только Binance и 15m/1h.
+
+### 44. Portfolio backtest: свои стратегии по инструментам (ADR-030)
+
+- `BacktestEngine` принимает mapping `instrument_id -> strategy`;
+  `BacktestConfig.position_size_pct_by_instrument` задаёт веса.
+- API `/backtests` принимает `allocations`; отчёт — `strategy=portfolio` + список.
+- Старый режим одной стратегии не изменён.
+- Тест: SBER ema_cross + EURUSD rsi_reversion по 50% → 200; 467 passed.
+- **Не сделано:** форма аллокаций в UI.
 
 ## В работе
 
