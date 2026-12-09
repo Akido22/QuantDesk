@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from app.core.config import Settings
 from app.data.providers.base import MarketDataProvider, ProviderInfo
 from app.data.providers.binance import BinanceProvider
+from app.data.providers.bybit import BybitProvider
 from app.data.providers.moex_iss import MoexIssProvider
 from app.data.providers.mt5 import Mt5BridgeProvider
 from app.data.providers.tbank import TbankProvider
@@ -31,6 +32,10 @@ def build_providers(settings: Settings) -> dict[str, MarketDataProvider]:
             verify_tls=settings.moex_verify_tls,
         ),
         "yahoo": YahooProvider(
+            timeout_seconds=settings.provider_timeout_seconds,
+            max_retries=settings.provider_max_retries,
+        ),
+        "bybit": BybitProvider(
             timeout_seconds=settings.provider_timeout_seconds,
             max_retries=settings.provider_max_retries,
         ),
