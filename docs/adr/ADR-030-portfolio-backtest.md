@@ -1,7 +1,7 @@
 # ADR-030: Portfolio backtest — стратегии по инструментам
 
 - **Дата:** 2026-12-09
-- **Статус:** принято; backend, UI — следующий шаг
+- **Статус:** принято; backend и UI
 - **Связанные:** ADR-006 (backtest), ADR-025 (strategies)
 
 ## Контекст
@@ -29,4 +29,4 @@
 - Integration: SBER с `ema_cross` + EURUSD с `rsi_reversion` по 50% → 200,
   report `portfolio`, 2 allocations.
 - Полный suite: **467 passed**.
-- **UI формы аллокаций пока нет** — следующий шаг.
+- UI: режим «Портфель», инструмент + стратегия + вес, сумма ≤ 100%.

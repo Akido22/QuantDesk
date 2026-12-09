@@ -518,6 +518,13 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Тест: SBER ema_cross + EURUSD rsi_reversion по 50% → 200; 467 passed.
 - **Не сделано:** форма аллокаций в UI.
 
+### 45. UI portfolio-аллокаций
+
+- Backtests: режим «Одна стратегия» / «Портфель».
+- В портфеле — строки инструмент + стратегия + вес (2..8), сумма ≤ 100%.
+- Submit: `strategy_key=portfolio`, `allocations[]`; ошибки min/weight в UI.
+- i18n RU/EN, typecheck/build/Vitest 11 зелёные; backend 467 passed.
+
 ## В работе
 
 - M7 закрыт; IBKR снят с scope (ADR-022), e2e пройден локально и в CI.

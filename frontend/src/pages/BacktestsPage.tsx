@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import type { BacktestRequest, BacktestListItem } from "../api/backtests";
+import type {
+  BacktestAllocation,
+  BacktestListItem,
+  BacktestRequest,
+} from "../api/backtests";
 import type { Timeframe } from "../api/market";
 import { ComparisonEquityChart } from "../components/ComparisonEquityChart";
 import { Badge } from "../components/ui/Badge";
@@ -47,6 +51,8 @@ export function BacktestsPage() {
   const [spread, setSpread] = useState(2);
   const [slippage, setSlippage] = useState(1);
   const [allowShorts, setAllowShorts] = useState(false);
+  const [mode, setMode] = useState<"single" | "portfolio">("single");
+  const [allocations, setAllocations] = useState<BacktestAllocation[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,14 +67,78 @@ export function BacktestsPage() {
     }
   }, [funded, instrumentId]);
 
+  const totalWeight = allocations.reduce((sum, item) => sum + item.weight_pct, 0);
+  const strategiesList = strategies.data ?? [];
+
+  const switchMode = (next: "single" | "portfolio"): void => {
+    setMode(next);
+    if (next === "portfolio" && allocations.length < 2) {
+      const picks = funded.slice(0, 2);
+      const keys = strategiesList.map((item) => item.key);
+      setAllocations(
+        picks.map((instrument, index) => ({
+          instrument_id: instrument.id,
+          strategy_key: keys[index % Math.max(keys.length, 1)] ?? "ema_cross",
+          weight_pct: picks.length > 0 ? Math.floor(100 / picks.length) : 50,
+        })),
+      );
+    }
+  };
+
+  const updateAllocation = (
+    index: number,
+    patch: Partial<BacktestAllocation>,
+  ): void => {
+    setAllocations((current) =>
+      current.map((item, position) =>
+        position === index ? { ...item, ...patch } : item,
+      ),
+    );
+  };
+
   const comparison = useBacktestComparison(selected);
   const comparisonEquity = useComparisonEquity(selected);
 
   const handleRun = (): void => {
+    setError(null);
+    if (mode === "portfolio") {
+      if (allocations.length < 2) {
+        setError(t("backtests.form.portfolioMin"));
+        return;
+      }
+      if (totalWeight > 100) {
+        setError(t("backtests.form.portfolioWeight"));
+        return;
+      }
+      const request: BacktestRequest = {
+        strategy_key: "portfolio",
+        instrument_ids: allocations.map((item) => item.instrument_id),
+        allocations,
+        timeframe,
+        start: isoDate(periodDays),
+        end: isoDate(0),
+        initial_cash: initialCash,
+        position_size_pct: 100,
+        commission_bps: commission,
+        spread_bps: spread,
+        slippage_bps: slippage,
+        max_holding_bars: 0,
+        participation: 1,
+        allow_shorts: allowShorts,
+      };
+      runBacktest.mutate(request, {
+        onSuccess: (result) => {
+          navigate(`/backtests/${result.run_id}`);
+        },
+        onError: (caught) => {
+          setError(t("backtests.form.failed", { message: caught.message }));
+        },
+      });
+      return;
+    }
     if (instrumentId === null) {
       return;
     }
-    setError(null);
     const request: BacktestRequest = {
       strategy_key: strategyKey,
       instrument_ids: [instrumentId],
@@ -113,6 +183,24 @@ export function BacktestsPage() {
       <Card>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="flex flex-col gap-1 text-xs text-mist-400">
+            {t("backtests.form.mode")}
+            <select
+              value={mode}
+              onChange={(event) => {
+                switchMode(event.target.value as "single" | "portfolio");
+              }}
+              className="rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+            >
+              <option value="single">{t("backtests.form.mode.single")}</option>
+              <option value="portfolio">{t("backtests.form.mode.portfolio")}</option>
+            </select>
+          </label>
+
+          <label
+            className={`flex flex-col gap-1 text-xs text-mist-400 ${
+              mode === "portfolio" ? "hidden" : ""
+            }`}
+          >
             {t("backtests.form.strategy")}
             <select
               value={strategyKey}
@@ -129,7 +217,11 @@ export function BacktestsPage() {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-xs text-mist-400">
+          <label
+            className={`flex flex-col gap-1 text-xs text-mist-400 ${
+              mode === "portfolio" ? "hidden" : ""
+            }`}
+          >
             {t("backtests.form.instrument")}
             <select
               value={instrumentId ?? ""}
@@ -237,6 +329,105 @@ export function BacktestsPage() {
           </label>
         </div>
 
+        {mode === "portfolio" && (
+          <div className="mt-4 flex flex-col gap-2 rounded-lg border border-ink-700/70 bg-ink-900/40 p-3">
+            <p className="text-xs text-mist-400">{t("backtests.form.portfolioHint")}</p>
+            {allocations.map((allocation, index) => (
+              <div key={index} className="grid gap-2 md:grid-cols-4">
+                <label className="flex flex-col gap-1 text-[11px] text-mist-400">
+                  {t("backtests.form.allocation.instrument")}
+                  <select
+                    className="rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+                    value={allocation.instrument_id}
+                    onChange={(event) => {
+                      updateAllocation(index, {
+                        instrument_id: Number(event.target.value),
+                      });
+                    }}
+                  >
+                    {funded.map((instrument) => (
+                      <option key={instrument.id} value={instrument.id}>
+                        {instrument.symbol}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-mist-400">
+                  {t("backtests.form.allocation.strategy")}
+                  <select
+                    className="rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+                    value={allocation.strategy_key}
+                    onChange={(event) => {
+                      updateAllocation(index, {
+                        strategy_key: event.target.value,
+                      });
+                    }}
+                  >
+                    {strategiesList.map((strategy) => (
+                      <option key={strategy.key} value={strategy.key}>
+                        {strategy.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-mist-400">
+                  {t("backtests.form.allocation.weight")}
+                  <input
+                    className="rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={allocation.weight_pct}
+                    onChange={(event) => {
+                      updateAllocation(index, {
+                        weight_pct: Number(event.target.value),
+                      });
+                    }}
+                  />
+                </label>
+                <div className="flex items-end">
+                  <Button
+                    variant="ghost"
+                    disabled={allocations.length <= 2}
+                    onClick={() => {
+                      setAllocations((current) =>
+                        current.filter((_, position) => position !== index),
+                      );
+                    }}
+                  >
+                    {t("backtests.form.allocation.remove")}
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="ghost"
+                disabled={funded.length === 0 || allocations.length >= 8}
+                onClick={() => {
+                  const used = new Set(allocations.map((item) => item.instrument_id));
+                  const next = funded.find((item) => !used.has(item.id)) ?? funded[0];
+                  if (next !== undefined) {
+                    setAllocations((current) => [
+                      ...current,
+                      {
+                        instrument_id: next.id,
+                        strategy_key: strategiesList[0]?.key ?? "ema_cross",
+                        weight_pct: 10,
+                      },
+                    ]);
+                  }
+                }}
+              >
+                {t("backtests.form.allocation.add")}
+              </Button>
+              <span className="text-xs text-mist-400">
+                {t("backtests.form.allocation.total", { total: totalWeight })}
+              </span>
+            </div>
+          </div>
+        )}
+
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-xs text-mist-400">
             <input
@@ -248,7 +439,15 @@ export function BacktestsPage() {
             />
             {t("backtests.form.shorts")}
           </label>
-          <Button disabled={runBacktest.isPending || instrumentId === null} onClick={handleRun}>
+          <Button
+            disabled={
+              runBacktest.isPending ||
+              (mode === "single"
+                ? instrumentId === null
+                : allocations.length < 2 || totalWeight > 100)
+            }
+            onClick={handleRun}
+          >
             {runBacktest.isPending ? t("backtests.form.running") : t("backtests.form.run")}
           </Button>
           <span className="text-xs text-mist-400">{t("backtests.form.hint")}</span>

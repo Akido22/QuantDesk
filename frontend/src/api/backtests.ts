@@ -1,6 +1,12 @@
 import { apiDownload, apiRequest } from "./client";
 import type { Timeframe } from "./market";
 
+export interface BacktestAllocation {
+  instrument_id: number;
+  strategy_key: string;
+  weight_pct: number;
+}
+
 export interface BacktestRequest {
   strategy_key: string;
   instrument_ids: number[];
@@ -15,6 +21,7 @@ export interface BacktestRequest {
   max_holding_bars: number;
   participation: number;
   allow_shorts?: boolean;
+  allocations?: BacktestAllocation[];
 }
 
 export interface RunMetrics {

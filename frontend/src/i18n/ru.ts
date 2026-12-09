@@ -384,6 +384,18 @@ export const ru = {
   "strategies.execute.qty": "Количество",
   "strategies.execute.paper": "В paper",
   "strategies.execute.live": "В live",
+  "backtests.form.mode": "Режим",
+  "backtests.form.mode.single": "Одна стратегия",
+  "backtests.form.mode.portfolio": "Портфель",
+  "backtests.form.portfolioMin": "Для портфеля нужно минимум 2 аллокации",
+  "backtests.form.portfolioWeight": "Сумма весов не должна превышать 100%",
+  "backtests.form.portfolioHint": "Своя стратегия и доля капитала для каждого инструмента.",
+  "backtests.form.allocation.instrument": "Инструмент",
+  "backtests.form.allocation.strategy": "Стратегия",
+  "backtests.form.allocation.weight": "Вес, %",
+  "backtests.form.allocation.remove": "Убрать",
+  "backtests.form.allocation.add": "Добавить аллокацию",
+  "backtests.form.allocation.total": "Итого: {total}%",
 } as const;
 
 export type TranslationKey = keyof typeof ru;
