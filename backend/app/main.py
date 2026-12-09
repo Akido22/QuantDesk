@@ -69,6 +69,7 @@ from app.services.paper import (
     PaperTradingError,
     PaperTradingService,
 )
+from app.services.realtime import RealtimeMarketStream
 from app.services.screener import ScreenerService, UnknownStrategyError
 from app.services.status import StatusService
 from engine.execution import ExecutionBroker
@@ -202,6 +203,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             default_days=resolved.ingest_default_days,
             max_bars=resolved.max_bars_per_request,
         )
+        realtime_task: asyncio.Task[None] | None = None
+        if resolved.realtime_enabled and resolved.env != "test":
+            realtime_task = asyncio.create_task(
+                RealtimeMarketStream(
+                    store=store,
+                    instruments=InstrumentRepository(engine),
+                    hub=hub,
+                ).run(stop_event),
+                name="realtime-market",
+            )
         notifier = build_notifier(resolved)
         screener_service = ScreenerService(
             bar_engine=bar_engine,
@@ -312,8 +323,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             stop_event.set()
             broadcaster.cancel()
+            if realtime_task is not None:
+                realtime_task.cancel()
             with suppress(asyncio.CancelledError):
                 await broadcaster
+            if realtime_task is not None:
+                with suppress(asyncio.CancelledError):
+                    await realtime_task
             notifier.close()
             bar_engine.close()
             provider_registry.close()

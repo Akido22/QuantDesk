@@ -1,6 +1,6 @@
 """Start the dev stack detached from this console (survives shell close).
 
-    .venv\\Scripts\\python.exe scripts\\dev_detach.py
+.venv\\Scripts\\python.exe scripts\\dev_detach.py
 """
 
 from __future__ import annotations

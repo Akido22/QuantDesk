@@ -342,6 +342,58 @@ class ParquetStore:
             written.append(path)
         return written
 
+    def append_silver_bar(
+        self,
+        *,
+        instrument_id: int,
+        timeframe: Timeframe,
+        bar: Bar,
+        source: str,
+        is_delayed: bool,
+        volume_unit: str,
+    ) -> Path | None:
+        """Append one closed bar to its month partition, deduplicating by ts.
+
+        Silver is normally rebuilt from bronze; realtime bars arrive one at a
+        time, so this reads the current month, merges, and atomically replaces
+        the partition. Returns None when the bar already exists.
+        """
+        month_start = bar.ts.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if month_start.month == 12:
+            next_month = month_start.replace(year=month_start.year + 1, month=1)
+        else:
+            next_month = month_start.replace(month=month_start.month + 1)
+        existing = self.read_silver(instrument_id, timeframe, start=month_start, end=next_month)
+        if not existing.is_empty():
+            same = existing.filter(pl.col("ts") == bar.ts)
+            if not same.is_empty():
+                return None
+            merged = [
+                Bar(
+                    instrument_id=int(row["instrument_id"]),
+                    ts=row["ts"],
+                    open=float(row["open"]),
+                    high=float(row["high"]),
+                    low=float(row["low"]),
+                    close=float(row["close"]),
+                    volume=None if row["volume"] is None else float(row["volume"]),
+                    is_closed=bool(row["is_closed"]),
+                )
+                for row in existing.iter_rows(named=True)
+            ]
+        else:
+            merged = []
+        merged.append(bar)
+        written = self.write_silver_bars(
+            instrument_id=instrument_id,
+            timeframe=timeframe,
+            bars=merged,
+            source=source,
+            is_delayed=is_delayed,
+            volume_unit=volume_unit,
+        )
+        return written[-1] if written else None
+
     def read_silver(
         self,
         instrument_id: int,

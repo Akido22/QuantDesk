@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 
 import { useI18n } from "../hooks/useI18n";
+import { useMarketStream } from "../hooks/useMarketStream";
 import { AppHeader } from "./AppHeader";
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const { t } = useI18n();
+  useMarketStream();
   return (
     <div className="min-h-full bg-ink-950">
       <AppHeader />

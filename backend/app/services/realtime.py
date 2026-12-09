@@ -1,0 +1,179 @@
+"""Binance realtime closed bars (ADR-029).
+
+One combined WebSocket per batch of streams. On a closed kline the bar is
+appended to silver and broadcast to browsers; periodic REST refresh remains the
+fallback when the socket is unavailable.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Iterable
+from datetime import UTC, datetime
+from typing import Any, cast
+
+import websockets
+from starlette.concurrency import run_in_threadpool
+
+from app.data.parquet_store import ParquetStore
+from app.models.market import Bar, Timeframe
+from app.repositories.instruments import InstrumentRepository
+from app.services.hub import ConnectionManager
+
+logger = logging.getLogger(__name__)
+
+BINANCE_WS = "wss://stream.binance.com:9443/stream?streams="
+INTERVALS: dict[Timeframe, str] = {
+    Timeframe.M15: "15m",
+    Timeframe.H1: "1h",
+}
+MAX_STREAMS = 120
+
+
+def parse_kline(payload: dict[str, Any], instrument_id: int, timeframe: Timeframe) -> Bar | None:
+    kline = payload.get("k")
+    if not isinstance(kline, dict):
+        return None
+    if not bool(kline.get("x")):
+        return None
+    try:
+        ts = datetime.fromtimestamp(int(kline["t"]) / 1000, tz=UTC)
+        return Bar(
+            instrument_id=instrument_id,
+            ts=ts,
+            open=float(kline["o"]),
+            high=float(kline["h"]),
+            low=float(kline["l"]),
+            close=float(kline["c"]),
+            volume=float(kline["v"]),
+            is_closed=True,
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+class RealtimeMarketStream:
+    def __init__(
+        self,
+        *,
+        store: ParquetStore,
+        instruments: InstrumentRepository,
+        hub: ConnectionManager,
+        timeframes: Iterable[Timeframe] = (Timeframe.M15, Timeframe.H1),
+    ) -> None:
+        self._store = store
+        self._instruments = instruments
+        self._hub = hub
+        self._timeframes = tuple(timeframes)
+
+    def subscriptions(self) -> dict[str, tuple[int, Timeframe]]:
+        result: dict[str, tuple[int, Timeframe]] = {}
+        for instrument in self._instruments.list_active():
+            source = next(
+                (item for item in instrument.sources if item.provider == "binance"),
+                None,
+            )
+            if source is None:
+                continue
+            symbol = source.provider_symbol.lower()
+            for timeframe in self._timeframes:
+                if not self._store.has_silver(instrument.id, timeframe):
+                    continue
+                stream = f"{symbol}@kline_{INTERVALS[timeframe]}"
+                result[stream] = (instrument.id, timeframe)
+        return result
+
+    async def run(self, stop_event: asyncio.Event) -> None:
+        while not stop_event.is_set():
+            subscriptions = await run_in_threadpool(self.subscriptions)
+            if not subscriptions:
+                await self._wait(stop_event, 30)
+                continue
+            streams = list(subscriptions)
+            for start in range(0, len(streams), MAX_STREAMS):
+                batch = streams[start : start + MAX_STREAMS]
+                mapping = {name: subscriptions[name] for name in batch}
+                if stop_event.is_set():
+                    return
+                await self._run_batch(batch, mapping, stop_event)
+
+    async def _run_batch(
+        self,
+        streams: list[str],
+        mapping: dict[str, tuple[int, Timeframe]],
+        stop_event: asyncio.Event,
+    ) -> None:
+        url = BINANCE_WS + "/".join(streams)
+        try:
+            async with websockets.connect(url, ping_interval=20, ping_timeout=20) as socket:
+                logger.info("realtime binance connected", extra={"streams": len(streams)})
+                while not stop_event.is_set():
+                    try:
+                        raw = await asyncio.wait_for(socket.recv(), timeout=30)
+                    except TimeoutError:
+                        continue
+                    await self._handle(raw, mapping)
+        except Exception:
+            logger.warning("realtime binance disconnected; retrying", exc_info=True)
+            await self._wait(stop_event, 5)
+
+    async def _handle(self, raw: str | bytes, mapping: dict[str, tuple[int, Timeframe]]) -> None:
+        try:
+            message = cast(dict[str, Any], json.loads(raw))
+        except (json.JSONDecodeError, TypeError):
+            return
+        stream = message.get("stream")
+        data = message.get("data")
+        if not isinstance(stream, str) or not isinstance(data, dict):
+            return
+        target = mapping.get(stream)
+        if target is None:
+            return
+        instrument_id, timeframe = target
+        bar = parse_kline(data, instrument_id, timeframe)
+        if bar is None:
+            return
+        try:
+            path = await run_in_threadpool(
+                self._store.append_silver_bar,
+                instrument_id=instrument_id,
+                timeframe=timeframe,
+                bar=bar,
+                source="binance",
+                is_delayed=False,
+                volume_unit="base",
+            )
+        except Exception:
+            logger.exception("realtime bar persist failed")
+            return
+        if path is None:
+            return
+        await self._hub.broadcast(
+            {
+                "type": "bar",
+                "data": {
+                    "instrument_id": instrument_id,
+                    "timeframe": timeframe.value,
+                    "ts": bar.ts.isoformat(),
+                    "open": bar.open,
+                    "high": bar.high,
+                    "low": bar.low,
+                    "close": bar.close,
+                    "volume": bar.volume,
+                    "source": "binance",
+                    "is_closed": True,
+                },
+            }
+        )
+
+    @staticmethod
+    async def _wait(stop_event: asyncio.Event, seconds: float) -> None:
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=seconds)
+        except TimeoutError:
+            return
+
+
+__all__ = ["RealtimeMarketStream", "parse_kline"]

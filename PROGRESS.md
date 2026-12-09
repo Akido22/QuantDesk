@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    463 passed (coverage 90%)
+pytest                                    466 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -499,6 +499,15 @@ Mainnet-ключи не используются, ордера на mainnet не
   «уже запущен» и выходит, не плодя worker.
 - `scripts/dev_detach.py` запускает стек в detached-процессе, переживающем закрытие консоли.
 - Проверено: один стек, `/healthz`/`/readyz` 200, worker один.
+
+### 43. Realtime Binance (ADR-029)
+
+- `RealtimeMarketStream`: combined WS `kline_15m|1h`, closed bars → silver append + WS broadcast.
+- `ParquetStore.append_silver_bar`: merge месяца, dedupe по `ts`, атомарная замена.
+- Frontend `useMarketStream`: инвалидирует bars/instrument при `bar`.
+- Fallback: periodic refresh 5 мин; reconnect WS через 5 с; env=test не подключается.
+- Проверено: `realtime binance connected`; 466 passed, typecheck/build.
+- **Ограничение:** только Binance и 15m/1h.
 
 ## В работе
 
