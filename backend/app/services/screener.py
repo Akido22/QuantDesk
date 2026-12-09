@@ -172,6 +172,9 @@ class ScreenerService:
             if unknown:
                 raise UnknownStrategyError(unknown)
             records = [record for record in records if record.key in set(requested)]
+        else:
+            # One global latest model must not auto-scan every instrument.
+            records = [record for record in records if record.key != "ml"]
         return [
             (record, create_strategy(record.key, record.params))
             for record in records

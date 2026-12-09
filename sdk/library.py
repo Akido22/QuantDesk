@@ -16,6 +16,7 @@ from typing import Any
 
 import polars as pl
 
+from sdk.ml import feature_frame, load_model, probability_column
 from sdk.strategy import (
     BaseStrategy,
     atr_exits,
@@ -310,3 +311,56 @@ __all__ = [
     "MacdTrendStrategy",
     "RsiReversionStrategy",
 ]
+
+
+class MlStrategy(BaseStrategy):
+    key = "ml"
+    name = "ML logistic"
+    description = "Logistic model trained offline; probability threshold with ATR exits."
+    timeframe = Timeframe.H1
+    defaults = {
+        "threshold": 0.55,
+        "atr_period": 14,
+        "stop_atr": 2.0,
+        "take_atr": 4.0,
+    }
+
+    @property
+    def required_bars(self) -> int:
+        return 60
+
+    def prepare(self, bars: pl.DataFrame) -> pl.DataFrame:
+        data = feature_frame(bars)
+        model = load_model()
+        if model is None:
+            return data.with_columns(
+                pl.lit(0).cast(pl.Int8).alias("_side"),
+                pl.lit(None, dtype=pl.Float64).alias("_stop"),
+                pl.lit(None, dtype=pl.Float64).alias("_take"),
+                pl.lit(0.0).alias("_confidence"),
+                pl.lit(0.0).alias("_prob"),
+            )
+        threshold = self._float("threshold")
+        atr_period = self._int("atr_period")
+        data = data.with_columns(probability_column(model, data))
+        data = data.with_columns(
+            pl.when(pl.col("_prob") >= threshold)
+            .then(1)
+            .when(pl.col("_prob") <= 1.0 - threshold)
+            .then(-1)
+            .otherwise(0)
+            .cast(pl.Int8)
+            .alias("_side"),
+            indicator_column(bars, f"atr:{atr_period}", "atr"),
+        )
+        data = atr_exits(data, stop_atr=self._float("stop_atr"), take_atr=self._float("take_atr"))
+        confidence = pl.max_horizontal(pl.col("_prob"), 1.0 - pl.col("_prob")).clip(0.5, 1.0)
+        return data.with_columns(confidence.alias("_confidence"))
+
+    def describe(self, row: Mapping[str, Any]) -> tuple[str, ...]:
+        probability = float(row.get("_prob", 0.0))
+        return (
+            f"ML probability up={probability:.3f} (threshold {self._float('threshold'):.2f})",
+            "model: data/models/latest.json",
+            f"close={float(row['close']):.4f}",
+        )

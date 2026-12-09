@@ -324,3 +324,21 @@ def test_portfolio_allocations_use_per_instrument_strategies(
     ).json()
     assert report["strategy"]["key"] == "portfolio"
     assert len(report["allocations"]) == 2
+
+
+def test_ml_train_endpoint(backtest_client: TestClient, auth_headers: dict[str, str]) -> None:
+    instruments = backtest_client.get("/api/v1/instruments", headers=auth_headers).json()
+    sber = next(item for item in instruments if item["symbol"] == "MOEX:SBER")
+    response = backtest_client.post(
+        "/api/v1/ml/train",
+        headers=auth_headers,
+        json={"instrument_id": int(sber["id"]), "timeframe": "1h", "horizon": 5},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "trained"
+    assert payload["metrics"]["accuracy"] >= 0.0
+
+    status = backtest_client.get("/api/v1/ml/model", headers=auth_headers)
+    assert status.status_code == 200
+    assert status.json()["trained"] is True

@@ -110,16 +110,17 @@ def test_macd_trend_is_quiet_on_a_flat_series() -> None:
     assert MacdTrendStrategy().evaluate(frame([100.0] * 120)) is None
 
 
-def test_registry_exposes_five_strategies() -> None:
+def test_registry_exposes_six_strategies() -> None:
     assert strategy_keys() == [
         "ema_cross",
         "rsi_reversion",
         "bollinger_breakout",
         "donchian_breakout",
         "macd_trend",
+        "ml",
     ]
     catalog = {meta.key: meta for meta in strategy_catalog()}
-    assert len(catalog) == 5
+    assert len(catalog) == 6
     assert catalog["ema_cross"].params["slow"] == 50
     assert all(meta.description for meta in catalog.values())
 

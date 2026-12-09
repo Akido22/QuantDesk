@@ -40,4 +40,4 @@ def test_sdk_public_surface_works() -> None:
     assert strategy.required_bars > 0
     assert sdk.Timeframe.H1.value == "1h"
     assert sdk.SignalSide.BUY.value == "buy"
-    assert len(sdk.strategy_keys()) == 5
+    assert len(sdk.strategy_keys()) == 6

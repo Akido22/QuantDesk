@@ -9,6 +9,7 @@ from app.api.routes import (
     backtests,
     live,
     market,
+    ml,
     optimizations,
     paper,
     signals,
@@ -20,6 +21,7 @@ api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth.router)
 api_router.include_router(status.router)
 api_router.include_router(market.router)
+api_router.include_router(ml.router)
 api_router.include_router(signals.router)
 api_router.include_router(strategy_definitions.router)
 api_router.include_router(backtests.router)

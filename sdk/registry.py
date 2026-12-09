@@ -10,6 +10,7 @@ from sdk.library import (
     DonchianBreakoutStrategy,
     EmaCrossStrategy,
     MacdTrendStrategy,
+    MlStrategy,
     RsiReversionStrategy,
 )
 from sdk.strategy import BaseStrategy, StrategyMeta
@@ -20,6 +21,7 @@ STRATEGY_CLASSES: dict[str, type[BaseStrategy]] = {
     BollingerBreakoutStrategy.key: BollingerBreakoutStrategy,
     DonchianBreakoutStrategy.key: DonchianBreakoutStrategy,
     MacdTrendStrategy.key: MacdTrendStrategy,
+    MlStrategy.key: MlStrategy,
 }
 
 

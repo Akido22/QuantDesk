@@ -29,6 +29,7 @@ EXPECTED_VERSIONS = [
     "0010_strategy_definitions",
     "0011_strategy_definition_signals",
     "0012_bybit_market_data",
+    "0013_ml_strategy",
 ]
 
 EXPECTED_TABLES = {

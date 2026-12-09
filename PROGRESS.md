@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    470 passed (coverage 90%)
+pytest                                    476 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -532,6 +532,16 @@ Mainnet-ключи не используются, ордера на mainnet не
 - `BybitMarketStream`: WS spot klines 15m/1h, `confirm=true` → silver + WS bar.
 - Config `QUANTDESK_REALTIME_PROVIDER` (default bybit); Binance остаётся опцией.
 - Проверено: `realtime bybit connected`, 35 подписок, schema 0012; 470 passed.
+
+### 47. ML pipeline (ADR-032)
+
+- `sdk/ml.py`: 9 features, forward-return labels, numpy logistic, JSON artifact.
+- `MlStrategy` (`ml`): latest model, threshold, ATR exits; quiet without model.
+- API `POST /ml/train`, `GET /ml/model`; model в `data/models/latest.json`.
+- Migration 0013 регистрирует `ml` в strategies.
+- Auto-screener не запускает `ml` без явного выбора.
+- Проверено: train SBER 535 rows, backtest `ml` 200, schema 0013; 476 passed.
+- **Не сделано:** UI обучения, per-instrument registry, walk-forward.
 
 ## В работе
 

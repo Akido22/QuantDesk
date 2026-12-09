@@ -79,6 +79,7 @@ def test_strategies_are_listed(signals_client: TestClient, auth_headers: dict[st
         "bollinger_breakout",
         "donchian_breakout",
         "macd_trend",
+        "ml",
     }
     assert strategies["ema_cross"]["params"]["fast"] == 20
     assert strategies["ema_cross"]["description"]
