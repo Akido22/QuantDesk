@@ -18,9 +18,9 @@ from app.data.providers.tbank import TbankProvider
 from app.data.providers.yahoo import YahooProvider
 
 #: Implemented in M1.
-IMPLEMENTED: tuple[str, ...] = ("moex_iss", "yahoo", "binance", "mt5")
+IMPLEMENTED: tuple[str, ...] = ("moex_iss", "yahoo", "binance", "bybit", "mt5")
 #: Present in `providers` (SPEC §6) but without an adapter yet.
-DECLARED_ONLY: tuple[str, ...] = ("oanda", "bybit", "ccxt")
+DECLARED_ONLY: tuple[str, ...] = ("oanda", "ccxt")
 
 
 def build_providers(settings: Settings) -> dict[str, MarketDataProvider]:
