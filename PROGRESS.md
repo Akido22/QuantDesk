@@ -577,6 +577,13 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Проверено: `realtime mt5 polling`, 11 пар; bridge terminal_available=true.
 - **Ограничение:** polling 10 с, нужен terminal64.
 
+### 52. E2E/CI: portfolio + ML
+
+- E2E features: портфельный бэктест с 2 аллокациями и ML-обучение + registry.
+- Исправлена инициализация аллокаций при поздней загрузке инструментов.
+- Локально: 3 e2e passed (API+UI без worker/realtime); backend 481; frontend 11.
+- CI run 9920ab4: success.
+
 ## В работе
 
 - M7 закрыт; IBKR снят с scope (ADR-022), e2e пройден локально и в CI.
