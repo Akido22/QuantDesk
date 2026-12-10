@@ -5,7 +5,13 @@ import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { useI18n } from "../hooks/useI18n";
-import { useActivateML, useMLModel, useMLModels, useTrainML } from "../hooks/useML";
+import {
+  useActivateML,
+  useDeleteML,
+  useMLModel,
+  useMLModels,
+  useTrainML,
+} from "../hooks/useML";
 import { useInstruments } from "../hooks/useMarket";
 
 const TIMEFRAMES: Timeframe[] = ["1h", "4h", "1d"];
@@ -26,6 +32,7 @@ export function MLPage() {
   const models = useMLModels();
   const train = useTrainML();
   const activateModel = useActivateML();
+  const deleteModel = useDeleteML();
 
   const funded = useMemo(
     () => (instruments.data ?? []).filter((item) => item.depth.bars >= 120),
@@ -238,17 +245,30 @@ export function MLPage() {
                       </Badge>
                     </td>
                     <td className="py-2 text-right">
-                      <Button
-                        variant="ghost"
-                        disabled={record.is_active || activateModel.isPending}
-                        onClick={() => {
-                          activateModel.mutate(record.id);
-                        }}
-                      >
-                        {record.is_active
-                          ? t("ml.registry.selected")
-                          : t("ml.registry.activate")}
-                      </Button>
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          disabled={record.is_active || activateModel.isPending}
+                          onClick={() => {
+                            activateModel.mutate(record.id);
+                          }}
+                        >
+                          {record.is_active
+                            ? t("ml.registry.selected")
+                            : t("ml.registry.activate")}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          disabled={deleteModel.isPending}
+                          onClick={() => {
+                            if (window.confirm(t("ml.registry.deleteConfirm"))) {
+                              deleteModel.mutate(record.id);
+                            }
+                          }}
+                        >
+                          {t("ml.registry.delete")}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -9,6 +9,7 @@ import pytest
 
 from sdk.ml import (
     feature_frame,
+    infer_timeframe,
     load_model,
     metrics,
     predict,
@@ -94,3 +95,15 @@ def test_ml_requires_both_classes() -> None:
     labels = np.zeros(40)
     with pytest.raises(ValueError, match="one class"):
         train_logistic(features, labels)
+
+
+def test_infer_timeframe_4h_and_1d() -> None:
+    from datetime import timedelta
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    hourly = pl.Series([start + timedelta(hours=i) for i in range(10)])
+    four_hour = pl.Series([start + timedelta(hours=4 * i) for i in range(10)])
+    daily = pl.Series([start + timedelta(days=i) for i in range(10)])
+    assert infer_timeframe(hourly) == "1h"
+    assert infer_timeframe(four_hour) == "4h"
+    assert infer_timeframe(daily) == "1d"

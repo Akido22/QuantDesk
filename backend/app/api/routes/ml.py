@@ -89,3 +89,16 @@ def train_model(
         )
     except MLTrainError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.delete("/ml/models/{model_id}")
+def delete_model(
+    model_id: int,
+    _user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+    engine: Annotated[Engine, Depends(get_engine)],
+) -> dict[str, Any]:
+    result = _service(settings, engine).delete(model_id)
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="model not found")
+    return result

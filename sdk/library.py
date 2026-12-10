@@ -16,7 +16,13 @@ from typing import Any
 
 import polars as pl
 
-from sdk.ml import active_model_path, feature_frame, load_model, probability_column
+from sdk.ml import (
+    active_model_path,
+    feature_frame,
+    infer_timeframe,
+    load_model,
+    probability_column,
+)
 from sdk.strategy import (
     BaseStrategy,
     atr_exits,
@@ -334,7 +340,8 @@ class MlStrategy(BaseStrategy):
         model = None
         if "instrument_id" in bars.columns and bars.height > 0:
             instrument_id = int(bars.get_column("instrument_id")[0])
-            selected = active_model_path(instrument_id, self.timeframe.value)
+            inferred = infer_timeframe(bars.get_column("ts")) or self.timeframe.value
+            selected = active_model_path(instrument_id, inferred)
             if selected is not None:
                 model = load_model(selected)
         if model is None:

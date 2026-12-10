@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    477 passed (coverage 90%)
+pytest                                    479 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -560,6 +560,14 @@ Mainnet-ключи не используются, ордера на mainnet не
 - UI `/ml`: таблица моделей + кнопка «Активировать».
 - Проверено: activate переключает active; backend 477 passed, frontend build.
 - **Ограничение:** авто-маршрутизация H1; удаление моделей нет.
+
+### 50. ML registry: 4h/1d и удаление
+
+- `infer_timeframe`: 1h/4h/1d по медианному интервалу; MlStrategy выбирает активную модель пары.
+- Проверено: BTC 4h train 2186 rows, backtest 39 trades.
+- `DELETE /ml/models/{id}`: удаляет строку и файл (path safety), обновляет manifest.
+- UI: кнопка «Удалить» с подтверждением.
+- 479 backend passed; frontend typecheck/build/Vitest.
 
 ## В работе
 

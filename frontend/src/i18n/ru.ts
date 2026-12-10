@@ -436,6 +436,8 @@ export const ru = {
   "ml.registry.activate": "Активировать",
   "ml.registry.selected": "Выбрана",
   "ml.registry.failed": "Не удалось активировать: {message}",
+  "ml.registry.delete": "Удалить",
+  "ml.registry.deleteConfirm": "Удалить модель и файл? Это действие необратимо.",
 } as const;
 
 export type TranslationKey = keyof typeof ru;

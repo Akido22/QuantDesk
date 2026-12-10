@@ -78,3 +78,6 @@ export function trainMLModel(payload: MLTrainRequest): Promise<MLTrainResult> {
     body: JSON.stringify(payload),
   });
 }
+export function deleteMLModel(modelId: number): Promise<MLModelRecord> {
+  return apiRequest<MLModelRecord>(`/ml/models/${modelId}`, { method: "DELETE" });
+}

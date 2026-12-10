@@ -438,4 +438,6 @@ export const en: Record<TranslationKey, string> = {
   "ml.registry.activate": "Activate",
   "ml.registry.selected": "Selected",
   "ml.registry.failed": "Activation failed: {message}",
+  "ml.registry.delete": "Delete",
+  "ml.registry.deleteConfirm": "Delete the model and its file? This cannot be undone.",
 };

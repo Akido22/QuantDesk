@@ -168,6 +168,21 @@ class MLService:
         path.write_text(json.dumps(self.manifest()), encoding="utf-8")
         return path
 
+    def delete(self, model_id: int) -> dict[str, Any] | None:
+        record = self._models.get(model_id)
+        if record is None:
+            return None
+        artifact = Path(record.path)
+        try:
+            artifact.resolve().relative_to(self._model_dir.resolve())
+        except ValueError:
+            logger.warning("ml artifact outside model dir; row deleted only")
+        else:
+            artifact.unlink(missing_ok=True)
+        self._models.delete(model_id)
+        self.write_manifest()
+        return _out(record)
+
 
 def _out(record: MLModelRecord) -> dict[str, Any]:
     return {

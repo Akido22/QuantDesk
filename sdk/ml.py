@@ -17,6 +17,8 @@ from typing import Any
 import numpy as np
 import polars as pl
 
+from sdk.timeframe import Timeframe
+
 FEATURES: tuple[str, ...] = (
     "ret1",
     "ret3",
@@ -212,11 +214,44 @@ def active_model_path(instrument_id: int, timeframe: str) -> Path | None:
     return Path(value) if isinstance(value, str) and value else None
 
 
+def infer_timeframe(timestamps: pl.Series) -> str | None:
+    """Infer `1h`/`4h`/`1d` from the median spacing of bar timestamps."""
+    if len(timestamps) < 3:
+        return None
+    values = [item for item in timestamps.to_list() if isinstance(item, datetime)]
+    if len(values) < 3:
+        return None
+    diffs = [
+        (values[index] - values[index - 1]).total_seconds()
+        for index in range(1, len(values))
+        if values[index] > values[index - 1]
+    ]
+    if not diffs:
+        return None
+    diffs.sort()
+    median = diffs[len(diffs) // 2]
+    known = [
+        Timeframe.M1,
+        Timeframe.M5,
+        Timeframe.M15,
+        Timeframe.M30,
+        Timeframe.H1,
+        Timeframe.H4,
+        Timeframe.D1,
+        Timeframe.W1,
+    ]
+    closest = min(known, key=lambda item: abs(item.seconds - median))
+    if abs(closest.seconds - median) > closest.seconds * 0.25:
+        return None
+    return closest.value
+
+
 __all__ = [
     "FEATURES",
     "Model",
     "active_model_path",
     "feature_frame",
+    "infer_timeframe",
     "latest_model_path",
     "load_model",
     "metrics",

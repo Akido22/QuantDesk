@@ -120,6 +120,14 @@ class MLModelRepository:
             )
         return self.get(model_id)
 
+    def delete(self, model_id: int) -> MLModelRecord | None:
+        record = self.get(model_id)
+        if record is None:
+            return None
+        with self._engine.begin() as conn:
+            conn.execute(text("DELETE FROM ml_models WHERE id = :id"), {"id": model_id})
+        return record
+
 
 def _record(row: Any) -> MLModelRecord:
     return MLModelRecord(

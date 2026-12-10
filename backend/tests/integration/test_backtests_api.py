@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -371,3 +372,22 @@ def test_ml_activate_model(backtest_client: TestClient, auth_headers: dict[str, 
     by_id = {item["id"]: item for item in models}
     assert by_id[first["model_id"]]["is_active"] is True
     assert by_id[second["model_id"]]["is_active"] is False
+
+
+def test_ml_delete_model(backtest_client: TestClient, auth_headers: dict[str, str]) -> None:
+    instruments = backtest_client.get("/api/v1/instruments", headers=auth_headers).json()
+    sber = next(item for item in instruments if item["symbol"] == "MOEX:SBER")
+    trained = backtest_client.post(
+        "/api/v1/ml/train",
+        headers=auth_headers,
+        json={"instrument_id": int(sber["id"]), "timeframe": "1h", "horizon": 5},
+    ).json()
+    path = Path(trained["model_path"])
+    assert path.exists()
+    deleted = backtest_client.delete(
+        f"/api/v1/ml/models/{trained['model_id']}", headers=auth_headers
+    )
+    assert deleted.status_code == 200
+    models = backtest_client.get("/api/v1/ml/models", headers=auth_headers).json()
+    assert all(item["id"] != trained["model_id"] for item in models)
+    assert not path.exists()

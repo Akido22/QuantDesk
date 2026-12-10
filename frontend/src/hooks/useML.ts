@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   activateMLModel,
+  deleteMLModel,
   fetchMLModel,
   fetchMLModels,
   trainMLModel,
@@ -52,6 +53,15 @@ export function useActivateML() {
   const queryClient = useQueryClient();
   return useMutation<MLModelRecord, Error, number>({
     mutationFn: activateMLModel,
+    onSuccess: () => {
+      invalidate(queryClient);
+    },
+  });
+}
+export function useDeleteML() {
+  const queryClient = useQueryClient();
+  return useMutation<MLModelRecord, Error, number>({
+    mutationFn: deleteMLModel,
     onSuccess: () => {
       invalidate(queryClient);
     },
