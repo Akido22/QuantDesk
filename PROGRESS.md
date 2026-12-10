@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    485 passed (coverage 90%)
+pytest                                    487 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -591,6 +591,13 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Удаление active авто-активирует предыдущую модель пары.
 - `POST /ml/models/prune?keep=5`; UI «Очистить старые».
 - Проверено: 3 окна, prune 3→1, auto-replacement; 485 passed.
+
+### 54. Live readiness (ADR-036)
+
+- GET /live/readiness: blockers (master/broker/health/funding/risk limits/backup) + warnings.
+- Backup freshness 48h; UI Live карточка checklist.
+- Runbook docs/LIVE_RUNBOOK.md; backup scripts/backup.py create.
+- Проверено: without backup ready=false; после backup ready=true; 487 passed.
 
 ## В работе
 

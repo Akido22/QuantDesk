@@ -453,6 +453,12 @@ export const ru = {
   "ml.registry.pruneConfirm": "Удалить старые неактивные модели (оставить 5 на пару)?",
   "ml.registry.pruneFailed": "Очистка не удалась: {message}",
   "ml.registry.pruned": "Удалено моделей: {count}",
+  "live.readiness.title": "Готовность к live",
+  "live.readiness.ready": "готова",
+  "live.readiness.notReady": "не готова",
+  "live.readiness.failed": "Ошибка проверки: {message}",
+  "live.readiness.blockers": "Блокеры",
+  "live.readiness.warnings": "Предупреждения",
 } as const;
 
 export type TranslationKey = keyof typeof ru;

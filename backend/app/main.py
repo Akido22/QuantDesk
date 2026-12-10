@@ -303,6 +303,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             orders=LiveRepository(engine),
             audit=AuditRepository(engine),
             stream=live_stream,
+            backup_dir=resolved.data_dir.parent / "backups",
         )
         paper_service = PaperTradingService(
             store=store,

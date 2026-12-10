@@ -455,4 +455,10 @@ export const en: Record<TranslationKey, string> = {
   "ml.registry.pruneConfirm": "Delete old inactive models (keep 5 per pair)?",
   "ml.registry.pruneFailed": "Prune failed: {message}",
   "ml.registry.pruned": "Models removed: {count}",
+  "live.readiness.title": "Live readiness",
+  "live.readiness.ready": "ready",
+  "live.readiness.notReady": "not ready",
+  "live.readiness.failed": "Readiness check failed: {message}",
+  "live.readiness.blockers": "Blockers",
+  "live.readiness.warnings": "Warnings",
 };

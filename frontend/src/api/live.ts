@@ -124,3 +124,21 @@ export function placeLiveOrder(request: LiveOrderRequest): Promise<LiveOrder> {
     body: JSON.stringify(request),
   });
 }
+export interface LiveReadinessCheck {
+  id: string;
+  ok: boolean;
+  severity: "blocker" | "warning";
+  detail: string;
+}
+
+export interface LiveReadiness {
+  ready: boolean;
+  environment: string;
+  checks: LiveReadinessCheck[];
+  blockers: string[];
+  warnings: string[];
+}
+
+export function fetchLiveReadiness(): Promise<LiveReadiness> {
+  return apiRequest<LiveReadiness>("/live/readiness");
+}

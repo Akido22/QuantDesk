@@ -14,6 +14,7 @@ import {
   useLiveBalance,
   useLiveOrders,
   useLivePositions,
+  useLiveReadiness,
   useLiveStatus,
   usePlaceLiveOrder,
   usePreflight,
@@ -28,6 +29,7 @@ export function LivePage() {
   const { t } = useI18n();
   const { user } = useAuth();
   const status = useLiveStatus();
+  const readiness = useLiveReadiness();
   const brokerReady = status.data?.broker_configured === true && status.data?.master_enabled === true;
   const balance = useLiveBalance(brokerReady);
   const positions = useLivePositions(brokerReady);
@@ -193,6 +195,55 @@ export function LivePage() {
           {error}
         </p>
       )}
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-white">{t("live.readiness.title")}</h2>
+          <Badge tone={readiness.data?.ready ? "success" : "warning"}>
+            {readiness.data?.ready
+              ? t("live.readiness.ready")
+              : t("live.readiness.notReady")}
+          </Badge>
+        </div>
+        {readiness.isLoading && (
+          <p className="mt-3 text-sm text-mist-400">{t("common.loading")}</p>
+        )}
+        {readiness.isError && (
+          <p role="alert" className="mt-3 text-sm text-rose-300">
+            {t("live.readiness.failed", { message: readiness.error.message })}
+          </p>
+        )}
+        {readiness.data && (
+          <div className="mt-3 flex flex-col gap-2">
+            {readiness.data.checks.map((check) => (
+              <div
+                key={check.id}
+                className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-ink-700/60 px-3 py-2 text-sm"
+              >
+                <div>
+                  <p className="text-mist-200">
+                    {check.ok ? "✓" : "✗"} {check.id}
+                  </p>
+                  <p className="text-xs text-mist-400">{check.detail}</p>
+                </div>
+                <Badge tone={check.ok ? "success" : check.severity === "blocker" ? "danger" : "warning"}>
+                  {check.severity}
+                </Badge>
+              </div>
+            ))}
+            {readiness.data.blockers.length > 0 && (
+              <p className="text-xs text-rose-300">
+                {t("live.readiness.blockers")}: {readiness.data.blockers.join(", ")}
+              </p>
+            )}
+            {readiness.data.warnings.length > 0 && (
+              <p className="text-xs text-amber-300">
+                {t("live.readiness.warnings")}: {readiness.data.warnings.join(", ")}
+              </p>
+            )}
+          </div>
+        )}
+      </Card>
 
       {data !== undefined && !data.master_enabled && (
         <Card>

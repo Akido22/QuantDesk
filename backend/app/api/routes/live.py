@@ -31,6 +31,11 @@ def live_status(service: LiveServiceDep, _user: CurrentUser) -> LiveStatusOut:
     return LiveStatusOut.model_validate(service.status())
 
 
+@router.get("/live/readiness")
+def live_readiness(service: LiveServiceDep, _user: CurrentUser) -> dict[str, Any]:
+    return service.readiness()
+
+
 @router.post(
     "/live/preflight",
     response_model=PreflightOut,

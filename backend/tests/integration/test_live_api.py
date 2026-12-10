@@ -57,3 +57,14 @@ def test_openapi_documents_live(live_client: TestClient) -> None:
         "/api/v1/live/kill-switch",
         "/api/v1/live/orders",
     } <= set(schema["paths"])
+
+
+def test_live_readiness_without_broker(
+    live_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    response = live_client.get("/api/v1/live/readiness", headers=auth_headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ready"] is False
+    assert "broker_configured" in body["blockers"]
+    assert any(check["id"] == "backup_recent" for check in body["checks"])

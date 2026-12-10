@@ -15,6 +15,8 @@ from __future__ import annotations
 import secrets
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Protocol
 from uuid import uuid4
 
@@ -83,6 +85,7 @@ class LiveTradingService:
         audit: AuditRepository,
         stream: OrderStream | None = None,
         risk_engine: RiskEngine | None = None,
+        backup_dir: Path | None = None,
     ) -> None:
         self._broker = broker
         self._settings = settings
@@ -91,6 +94,7 @@ class LiveTradingService:
         self._audit = audit
         self._stream = stream
         self._risk = risk_engine or RiskEngine()
+        self._backup_dir = backup_dir or Path("backups")
         self._nonce: str | None = None
         self._nonce_expires = 0.0
         self._token: str | None = None
@@ -133,6 +137,98 @@ class LiveTradingService:
             "arm_ttl_seconds": self._settings.live_arm_ttl_seconds,
             "allow_shorts": bool(self._settings.live_allow_shorts),
         }
+
+    def readiness(self) -> dict[str, Any]:
+        """Read-only pre-live checklist. Never places or cancels orders."""
+        checks: list[dict[str, Any]] = []
+
+        def add(check_id: str, ok: bool, severity: str, detail: str) -> None:
+            checks.append({"id": check_id, "ok": ok, "severity": severity, "detail": detail})
+
+        master = self._master()
+        add("master_switch", master, "blocker", "QUANTDESK_LIVE_TRADING_ENABLED")
+        configured = self._broker is not None
+        add("broker_configured", configured, "blocker", "broker adapter is configured")
+        healthy = False
+        balance: BrokerBalance | None = None
+        if configured and self._broker is not None:
+            try:
+                healthy = self._broker.health()
+                if healthy:
+                    balance = self._broker.get_balance()
+            except BrokerError as exc:
+                add("broker_error", False, "blocker", str(exc))
+        add("broker_healthy", healthy, "blocker", "broker responds to health check")
+        funded = balance is not None and balance.equity > 0
+        add(
+            "account_funded",
+            funded,
+            "blocker",
+            "—" if balance is None else f"equity {balance.equity:.2f} {balance.currency}",
+        )
+
+        limits = self._risk_limits()
+        limits_ok = (
+            limits.max_order_notional > 0
+            and limits.max_position_notional > 0
+            and limits.max_open_positions > 0
+            and limits.max_daily_loss > 0
+            and limits.max_gross_exposure > 0
+            and limits.max_leverage > 0
+            and limits.max_risk_per_trade_pct > 0
+        )
+        add("risk_limits", limits_ok, "blocker", "positive hard limits are configured")
+
+        backup_ok, backup_detail = self._backup_status()
+        add("backup_recent", backup_ok, "blocker", backup_detail)
+
+        environment = self._environment()
+        demo_like = environment in {"testnet", "sandbox", "demo"}
+        add(
+            "demo_environment",
+            demo_like,
+            "warning",
+            f"environment={environment}; confirm this is a demo/testnet account",
+        )
+        add(
+            "reconciliation",
+            False,
+            "warning",
+            "run POST /live/preflight to reconcile orders before enabling",
+        )
+        add(
+            "notification_channel",
+            True,
+            "warning",
+            "orders are not blocked by notifications; configure Telegram for alerts",
+        )
+
+        ready = all(item["ok"] for item in checks if item["severity"] == "blocker")
+        return {
+            "ready": ready,
+            "environment": environment,
+            "checks": checks,
+            "blockers": [
+                item["id"] for item in checks if item["severity"] == "blocker" and not item["ok"]
+            ],
+            "warnings": [
+                item["id"] for item in checks if item["severity"] == "warning" and not item["ok"]
+            ],
+        }
+
+    def _backup_status(self) -> tuple[bool, str]:
+        root = self._backup_dir
+        if not root.exists():
+            return False, f"no backups directory at {root}"
+        candidates = [path for path in root.iterdir() if path.is_dir()]
+        if not candidates:
+            return False, f"no backups in {root}"
+        latest = max(candidates, key=lambda path: path.stat().st_mtime)
+        age = datetime.now(UTC) - datetime.fromtimestamp(latest.stat().st_mtime, tz=UTC)
+        age_hours = age.total_seconds() / 3600.0
+        if age_hours > 48.0:
+            return False, f"latest backup is {age_hours:.1f}h old (max 48h)"
+        return True, f"latest backup {latest.name} ({age_hours:.1f}h old)"
 
     def preflight(self, actor: str) -> dict[str, Any]:
         if not self._master():

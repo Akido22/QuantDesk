@@ -8,6 +8,7 @@ import {
   fetchLiveBalance,
   fetchLiveOrders,
   fetchLivePositions,
+  fetchLiveReadiness,
   fetchLiveStatus,
   killSwitch,
   placeLiveOrder,
@@ -19,6 +20,7 @@ import type {
   LiveOrder,
   LiveOrderRequest,
   LivePosition,
+  LiveReadiness,
   LiveStatus,
   PreflightResult,
 } from "../api/live";
@@ -115,5 +117,12 @@ export function usePlaceLiveOrder() {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["live"] });
     },
+  });
+}
+export function useLiveReadiness(): UseQueryResult<LiveReadiness> {
+  return useQuery<LiveReadiness>({
+    queryKey: ["live", "readiness"],
+    queryFn: fetchLiveReadiness,
+    refetchInterval: 15_000,
   });
 }
