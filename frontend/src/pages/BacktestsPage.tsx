@@ -67,6 +67,21 @@ export function BacktestsPage() {
     }
   }, [funded, instrumentId]);
 
+  useEffect(() => {
+    if (mode !== "portfolio" || allocations.length >= 2 || funded.length < 2) {
+      return;
+    }
+    const keys = (strategies.data ?? []).map((item) => item.key);
+    const picks = funded.slice(0, 2);
+    setAllocations(
+      picks.map((instrument, index) => ({
+        instrument_id: instrument.id,
+        strategy_key: keys[index % Math.max(keys.length, 1)] ?? "ema_cross",
+        weight_pct: Math.floor(100 / picks.length),
+      })),
+    );
+  }, [mode, allocations.length, funded, strategies.data]);
+
   const totalWeight = allocations.reduce((sum, item) => sum + item.weight_pct, 0);
   const strategiesList = strategies.data ?? [];
 
