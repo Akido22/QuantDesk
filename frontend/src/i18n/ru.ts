@@ -438,6 +438,21 @@ export const ru = {
   "ml.registry.failed": "Не удалось активировать: {message}",
   "ml.registry.delete": "Удалить",
   "ml.registry.deleteConfirm": "Удалить модель и файл? Это действие необратимо.",
+  "ml.walkForward.title": "Walk-forward",
+  "ml.walkForward.hint": "Расширяющееся окно: обучение на прошлом, тест на следующем блоке.",
+  "ml.walkForward.windows": "Окон",
+  "ml.walkForward.run": "Запустить walk-forward",
+  "ml.walkForward.running": "Считаю…",
+  "ml.walkForward.failed": "Walk-forward не выполнен: {message}",
+  "ml.walkForward.aggregate": "Среднее: accuracy {accuracy}, precision {precision}, recall {recall}",
+  "ml.walkForward.fold": "Окно",
+  "ml.walkForward.train": "Train",
+  "ml.walkForward.test": "Test",
+  "ml.registry.prune": "Очистить старые",
+  "ml.registry.pruning": "Чищу…",
+  "ml.registry.pruneConfirm": "Удалить старые неактивные модели (оставить 5 на пару)?",
+  "ml.registry.pruneFailed": "Очистка не удалась: {message}",
+  "ml.registry.pruned": "Удалено моделей: {count}",
 } as const;
 
 export type TranslationKey = keyof typeof ru;

@@ -81,3 +81,46 @@ export function trainMLModel(payload: MLTrainRequest): Promise<MLTrainResult> {
 export function deleteMLModel(modelId: number): Promise<MLModelRecord> {
   return apiRequest<MLModelRecord>(`/ml/models/${modelId}`, { method: "DELETE" });
 }
+export interface MLWalkForwardRequest {
+  instrument_id: number;
+  timeframe: string;
+  horizon: number;
+  windows: number;
+  threshold: number;
+}
+
+export interface MLWalkForwardFold {
+  fold: number;
+  train_rows: number;
+  test_rows: number;
+  metrics: Record<string, number>;
+}
+
+export interface MLWalkForwardResult {
+  status: string;
+  instrument: { id: number; symbol: string };
+  timeframe: string;
+  horizon: number;
+  rows: number;
+  windows: number;
+  threshold: number;
+  aggregate: Record<string, number>;
+  folds: MLWalkForwardFold[];
+}
+
+export interface MLPruneResult {
+  status: string;
+  removed: number[];
+  count: number;
+}
+
+export function walkForwardML(payload: MLWalkForwardRequest): Promise<MLWalkForwardResult> {
+  return apiRequest<MLWalkForwardResult>("/ml/walk-forward", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function pruneMLModels(keep: number): Promise<MLPruneResult> {
+  return apiRequest<MLPruneResult>(`/ml/models/prune?keep=${keep}`, { method: "POST" });
+}

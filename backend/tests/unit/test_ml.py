@@ -16,6 +16,7 @@ from sdk.ml import (
     save_model,
     train_logistic,
     training_frame,
+    walk_forward,
 )
 
 
@@ -107,3 +108,12 @@ def test_infer_timeframe_4h_and_1d() -> None:
     assert infer_timeframe(hourly) == "1h"
     assert infer_timeframe(four_hour) == "4h"
     assert infer_timeframe(daily) == "1d"
+
+
+def test_walk_forward_returns_folds() -> None:
+    features, labels, _, _ = training_frame(_frame(400))
+    result = walk_forward(features, labels, windows=4, threshold=0.55, iterations=60)
+    assert result["windows"] == 4
+    assert len(result["folds"]) == 4
+    assert 0.0 <= result["aggregate"]["accuracy"] <= 1.0
+    assert all(fold["test_rows"] > 0 for fold in result["folds"])

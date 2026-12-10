@@ -5,13 +5,18 @@ import {
   deleteMLModel,
   fetchMLModel,
   fetchMLModels,
+  pruneMLModels,
   trainMLModel,
+  walkForwardML,
 } from "../api/ml";
 import type {
   MLModelRecord,
   MLModelStatus,
+  MLPruneResult,
   MLTrainRequest,
   MLTrainResult,
+  MLWalkForwardRequest,
+  MLWalkForwardResult,
 } from "../api/ml";
 
 const MODELS_KEY = ["ml", "models"] as const;
@@ -62,6 +67,21 @@ export function useDeleteML() {
   const queryClient = useQueryClient();
   return useMutation<MLModelRecord, Error, number>({
     mutationFn: deleteMLModel,
+    onSuccess: () => {
+      invalidate(queryClient);
+    },
+  });
+}
+export function useWalkForwardML() {
+  return useMutation<MLWalkForwardResult, Error, MLWalkForwardRequest>({
+    mutationFn: walkForwardML,
+  });
+}
+
+export function usePruneML() {
+  const queryClient = useQueryClient();
+  return useMutation<MLPruneResult, Error, number>({
+    mutationFn: pruneMLModels,
     onSuccess: () => {
       invalidate(queryClient);
     },

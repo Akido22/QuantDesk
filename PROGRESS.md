@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    481 passed (coverage 90%)
+pytest                                    485 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -583,6 +583,14 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Исправлена инициализация аллокаций при поздней загрузке инструментов.
 - Локально: 3 e2e passed (API+UI без worker/realtime); backend 481; frontend 11.
 - CI run 9920ab4: success.
+
+### 53. ML cleanup + walk-forward (ADR-035)
+
+- `sdk.ml.walk_forward`: expanding window, folds и aggregate metrics.
+- API `POST /ml/walk-forward`; UI-карточка с таблицей фолдов.
+- Удаление active авто-активирует предыдущую модель пары.
+- `POST /ml/models/prune?keep=5`; UI «Очистить старые».
+- Проверено: 3 окна, prune 3→1, auto-replacement; 485 passed.
 
 ## В работе
 

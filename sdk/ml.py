@@ -133,6 +133,87 @@ def metrics(
     }
 
 
+def fit_logistic(
+    features: np.ndarray,
+    labels: np.ndarray,
+    *,
+    iterations: int = 400,
+    learning_rate: float = 0.1,
+    l2: float = 0.01,
+) -> tuple[np.ndarray, float, np.ndarray, np.ndarray]:
+    """Fit on every supplied row (walk-forward uses this on the train window)."""
+    if features.shape[0] < 20 or len(np.unique(labels)) < 2:
+        msg = "not enough rows or only one class to train"
+        raise ValueError(msg)
+    mean = features.mean(axis=0)
+    std = features.std(axis=0)
+    std[std == 0] = 1.0
+    x = np.clip((features - mean) / std, -8.0, 8.0)
+    y = labels.reshape(-1, 1)
+    weights = np.zeros((x.shape[1], 1), dtype=np.float64)
+    bias = 0.0
+    for _ in range(iterations):
+        logits = x @ weights + bias
+        pred = 1.0 / (1.0 + np.exp(-np.clip(logits, -30.0, 30.0)))
+        error = pred - y
+        weights -= learning_rate * (x.T @ error / x.shape[0] + l2 * weights)
+        bias -= learning_rate * float(error.mean())
+    return weights.reshape(-1), bias, mean, std
+
+
+def walk_forward(
+    features: np.ndarray,
+    labels: np.ndarray,
+    *,
+    windows: int = 5,
+    train_ratio: float = 0.6,
+    threshold: float = 0.5,
+    iterations: int = 250,
+) -> dict[str, Any]:
+    """Expanding-window walk-forward: train on past, test on the next block."""
+    if windows < 2 or windows > 20:
+        msg = "windows must be within 2..20"
+        raise ValueError(msg)
+    if features.shape[0] < 100 or len(np.unique(labels)) < 2:
+        msg = "not enough rows or only one class for walk-forward"
+        raise ValueError(msg)
+    initial = max(30, int(features.shape[0] * train_ratio))
+    fold_size = (features.shape[0] - initial) // windows
+    if fold_size < 10:
+        msg = "not enough rows for the requested number of windows"
+        raise ValueError(msg)
+    folds: list[dict[str, Any]] = []
+    for index in range(windows):
+        train_end = initial + index * fold_size
+        test_end = train_end + fold_size if index < windows - 1 else features.shape[0]
+        if train_end >= test_end:
+            break
+        try:
+            weights, bias, mean, std = fit_logistic(
+                features[:train_end], labels[:train_end], iterations=iterations
+            )
+        except ValueError:
+            continue
+        probabilities = predict(features[train_end:test_end], weights, bias, mean, std)
+        report = metrics(labels[train_end:test_end], probabilities, threshold=threshold)
+        folds.append(
+            {
+                "fold": index + 1,
+                "train_rows": train_end,
+                "test_rows": test_end - train_end,
+                "metrics": report,
+            }
+        )
+    if not folds:
+        msg = "no walk-forward fold could be trained"
+        raise ValueError(msg)
+    aggregate = {
+        key: round(float(np.mean([fold["metrics"][key] for fold in folds])), 6)
+        for key in ("accuracy", "precision", "recall")
+    }
+    return {"windows": len(folds), "threshold": threshold, "folds": folds, "aggregate": aggregate}
+
+
 def model_dir() -> Path:
     data = Path(os.environ.get("QUANTDESK_DATA_DIR", "data"))
     return data / "models"
@@ -251,6 +332,7 @@ __all__ = [
     "Model",
     "active_model_path",
     "feature_frame",
+    "fit_logistic",
     "infer_timeframe",
     "latest_model_path",
     "load_model",
@@ -259,4 +341,5 @@ __all__ = [
     "save_model",
     "train_logistic",
     "training_frame",
+    "walk_forward",
 ]

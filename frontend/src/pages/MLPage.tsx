@@ -10,7 +10,9 @@ import {
   useDeleteML,
   useMLModel,
   useMLModels,
+  usePruneML,
   useTrainML,
+  useWalkForwardML,
 } from "../hooks/useML";
 import { useInstruments } from "../hooks/useMarket";
 
@@ -28,11 +30,14 @@ export function MLPage() {
   const [timeframe, setTimeframe] = useState<Timeframe>("1h");
   const [horizon, setHorizon] = useState(5);
   const [threshold, setThreshold] = useState(0.55);
+  const [windows, setWindows] = useState(5);
   const model = useMLModel(instrumentId ?? undefined, timeframe);
   const models = useMLModels();
   const train = useTrainML();
   const activateModel = useActivateML();
   const deleteModel = useDeleteML();
+  const pruneModels = usePruneML();
+  const walkForward = useWalkForwardML();
 
   const funded = useMemo(
     () => (instruments.data ?? []).filter((item) => item.depth.bars >= 120),
@@ -202,12 +207,106 @@ export function MLPage() {
             </p>
           </div>
         )}
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-white">{t("ml.walkForward.title")}</h2>
+          <span className="text-xs text-mist-400">{t("ml.walkForward.hint")}</span>
+        </div>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 text-xs text-mist-400">
+            {t("ml.walkForward.windows")}
+            <input
+              className="w-24 rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+              type="number"
+              min={2}
+              max={20}
+              value={windows}
+              onChange={(event) => {
+                setWindows(Number(event.target.value));
+              }}
+            />
+          </label>
+          <Button
+            disabled={walkForward.isPending || instrumentId === null}
+            onClick={() => {
+              if (instrumentId !== null) {
+                walkForward.mutate({
+                  instrument_id: instrumentId,
+                  timeframe,
+                  horizon,
+                  windows,
+                  threshold,
+                });
+              }
+            }}
+          >
+            {walkForward.isPending ? t("ml.walkForward.running") : t("ml.walkForward.run")}
+          </Button>
+        </div>
+        {walkForward.isError && (
+          <p role="alert" className="mt-3 text-sm text-rose-300">
+            {t("ml.walkForward.failed", { message: walkForward.error.message })}
+          </p>
+        )}
+        {walkForward.isSuccess && (
+          <div className="mt-4">
+            <p className="text-sm text-mist-200">
+              {t("ml.walkForward.aggregate", {
+                accuracy: metric(walkForward.data.aggregate.accuracy),
+                precision: metric(walkForward.data.aggregate.precision),
+                recall: metric(walkForward.data.aggregate.recall),
+              })}
+            </p>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs uppercase tracking-wide text-mist-400">
+                  <tr>
+                    <th className="py-2 pr-3">{t("ml.walkForward.fold")}</th>
+                    <th className="py-2 pr-3">{t("ml.walkForward.train")}</th>
+                    <th className="py-2 pr-3">{t("ml.walkForward.test")}</th>
+                    <th className="py-2 pr-3">Accuracy</th>
+                    <th className="py-2 pr-3">Precision</th>
+                    <th className="py-2">Recall</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-700/60">
+                  {walkForward.data.folds.map((fold) => (
+                    <tr key={fold.fold} className="text-mist-200">
+                      <td className="py-2 pr-3">{fold.fold}</td>
+                      <td className="py-2 pr-3">{fold.train_rows}</td>
+                      <td className="py-2 pr-3">{fold.test_rows}</td>
+                      <td className="py-2 pr-3">{metric(fold.metrics.accuracy)}</td>
+                      <td className="py-2 pr-3">{metric(fold.metrics.precision)}</td>
+                      <td className="py-2">{metric(fold.metrics.recall)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </Card>
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-white">{t("ml.registry.title")}</h2>
-          <span className="text-xs text-mist-400">
-            {t("ml.registry.count", { count: models.data?.length ?? 0 })}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-mist-400">
+              {t("ml.registry.count", { count: models.data?.length ?? 0 })}
+            </span>
+            <Button
+              variant="ghost"
+              disabled={pruneModels.isPending || (models.data?.length ?? 0) === 0}
+              onClick={() => {
+                if (window.confirm(t("ml.registry.pruneConfirm"))) {
+                  pruneModels.mutate(5);
+                }
+              }}
+            >
+              {pruneModels.isPending ? t("ml.registry.pruning") : t("ml.registry.prune")}
+            </Button>
+          </div>
         </div>
         {models.isLoading && <p className="mt-3 text-sm text-mist-400">{t("common.loading")}</p>}
         {!models.isLoading && (models.data?.length ?? 0) === 0 && (
@@ -281,7 +380,16 @@ export function MLPage() {
             {t("ml.registry.failed", { message: activateModel.error.message })}
           </p>
         )}
-      </Card>
+        {pruneModels.isError && (
+          <p role="alert" className="mt-3 text-sm text-rose-300">
+            {t("ml.registry.pruneFailed", { message: pruneModels.error.message })}
+          </p>
+        )}
+        {pruneModels.isSuccess && (
+          <p role="status" className="mt-3 text-sm text-emerald-300">
+            {t("ml.registry.pruned", { count: pruneModels.data.count })}
+          </p>
+        )}
       </Card>
     </div>
   );

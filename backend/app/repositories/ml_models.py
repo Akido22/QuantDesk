@@ -87,6 +87,21 @@ class MLModelRepository:
             )
         return [_record(row) for row in rows]
 
+    def list_pair(self, instrument_id: int, timeframe: str) -> list[MLModelRecord]:
+        with self._engine.connect() as conn:
+            rows = (
+                conn.execute(
+                    text(
+                        "SELECT * FROM ml_models WHERE instrument_id = :instrument_id "
+                        "AND timeframe = :timeframe ORDER BY created_at DESC, id DESC"
+                    ),
+                    {"instrument_id": instrument_id, "timeframe": timeframe},
+                )
+                .mappings()
+                .all()
+            )
+        return [_record(row) for row in rows]
+
     def active(self, instrument_id: int, timeframe: str) -> MLModelRecord | None:
         with self._engine.connect() as conn:
             row = (

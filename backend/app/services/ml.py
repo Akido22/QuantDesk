@@ -21,6 +21,9 @@ from sdk.ml import (
     train_logistic,
     training_frame,
 )
+from sdk.ml import (
+    walk_forward as walk_forward_core,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +121,36 @@ class MLService:
             "last_ts": timestamps[-1].isoformat() if timestamps else None,
         }
 
+    def walk_forward(
+        self,
+        *,
+        instrument_id: int,
+        timeframe: Timeframe,
+        horizon: int = 5,
+        windows: int = 5,
+        threshold: float = 0.55,
+    ) -> dict[str, Any]:
+        record = self._instruments.get(instrument_id)
+        if record is None:
+            raise MLTrainError(f"unknown instrument id {instrument_id}")
+        bars = self._store.read_silver(instrument_id, timeframe)
+        if bars.height < 150:
+            raise MLTrainError("need at least 150 closed bars; sync history first")
+        features, labels, timestamps, _ = training_frame(bars, horizon=horizon, threshold=0.0)
+        try:
+            result = walk_forward_core(features, labels, windows=windows, threshold=threshold)
+        except ValueError as exc:
+            raise MLTrainError(str(exc)) from exc
+        return {
+            "status": "ok",
+            "instrument": {"id": record.id, "symbol": record.symbol},
+            "timeframe": timeframe.value,
+            "horizon": horizon,
+            "rows": int(features.shape[0]),
+            "last_ts": timestamps[-1].isoformat() if timestamps else None,
+            **result,
+        }
+
     def list_models(self) -> list[dict[str, Any]]:
         return [_out(record) for record in self._models.list_all()]
 
@@ -172,16 +205,40 @@ class MLService:
         record = self._models.get(model_id)
         if record is None:
             return None
+        self._remove_artifact(record)
+        self._models.delete(model_id)
+        if record.is_active:
+            remaining = self._models.list_pair(record.instrument_id, record.timeframe)
+            if remaining:
+                self._models.activate(remaining[0].id)
+        self.write_manifest()
+        return _out(record)
+
+    def prune(self, *, keep: int = 5) -> dict[str, Any]:
+        if keep < 1 or keep > 100:
+            raise MLTrainError("keep must be within 1..100")
+        removed: list[int] = []
+        pairs = {(record.instrument_id, record.timeframe) for record in self._models.list_all()}
+        for instrument_id, timeframe in pairs:
+            records = self._models.list_pair(instrument_id, timeframe)
+            active = [record for record in records if record.is_active]
+            inactive = [record for record in records if not record.is_active]
+            drop = inactive[max(0, keep - len(active)) :]
+            for record in drop:
+                self._remove_artifact(record)
+                self._models.delete(record.id)
+                removed.append(record.id)
+        self.write_manifest()
+        return {"status": "pruned", "removed": removed, "count": len(removed)}
+
+    def _remove_artifact(self, record: MLModelRecord) -> None:
         artifact = Path(record.path)
         try:
             artifact.resolve().relative_to(self._model_dir.resolve())
         except ValueError:
             logger.warning("ml artifact outside model dir; row deleted only")
-        else:
-            artifact.unlink(missing_ok=True)
-        self._models.delete(model_id)
-        self.write_manifest()
-        return _out(record)
+            return
+        artifact.unlink(missing_ok=True)
 
 
 def _out(record: MLModelRecord) -> dict[str, Any]:

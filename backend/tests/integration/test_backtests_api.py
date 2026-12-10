@@ -391,3 +391,63 @@ def test_ml_delete_model(backtest_client: TestClient, auth_headers: dict[str, st
     models = backtest_client.get("/api/v1/ml/models", headers=auth_headers).json()
     assert all(item["id"] != trained["model_id"] for item in models)
     assert not path.exists()
+
+
+def test_ml_walk_forward_endpoint(
+    backtest_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    instruments = backtest_client.get("/api/v1/instruments", headers=auth_headers).json()
+    sber = next(item for item in instruments if item["symbol"] == "MOEX:SBER")
+    response = backtest_client.post(
+        "/api/v1/ml/walk-forward",
+        headers=auth_headers,
+        json={"instrument_id": int(sber["id"]), "timeframe": "1h", "horizon": 5, "windows": 3},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["windows"] == 3
+    assert len(payload["folds"]) == 3
+
+
+def test_ml_prune_models(backtest_client: TestClient, auth_headers: dict[str, str]) -> None:
+    instruments = backtest_client.get("/api/v1/instruments", headers=auth_headers).json()
+    sber = next(item for item in instruments if item["symbol"] == "MOEX:SBER")
+    ids = []
+    for horizon in (3, 5, 7):
+        response = backtest_client.post(
+            "/api/v1/ml/train",
+            headers=auth_headers,
+            json={"instrument_id": int(sber["id"]), "timeframe": "1h", "horizon": horizon},
+        )
+        ids.append(response.json()["model_id"])
+    pruned = backtest_client.post("/api/v1/ml/models/prune?keep=1", headers=auth_headers)
+    assert pruned.status_code == 200, pruned.text
+    assert pruned.json()["count"] == 2
+    models = backtest_client.get("/api/v1/ml/models", headers=auth_headers).json()
+    remaining = [item for item in models if item["id"] in ids]
+    assert len(remaining) == 1
+    assert remaining[0]["is_active"] is True
+
+
+def test_ml_delete_active_activates_previous(
+    backtest_client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    instruments = backtest_client.get("/api/v1/instruments", headers=auth_headers).json()
+    sber = next(item for item in instruments if item["symbol"] == "MOEX:SBER")
+    first = backtest_client.post(
+        "/api/v1/ml/train",
+        headers=auth_headers,
+        json={"instrument_id": int(sber["id"]), "timeframe": "1h", "horizon": 5},
+    ).json()
+    second = backtest_client.post(
+        "/api/v1/ml/train",
+        headers=auth_headers,
+        json={"instrument_id": int(sber["id"]), "timeframe": "1h", "horizon": 7},
+    ).json()
+    deleted = backtest_client.delete(
+        f"/api/v1/ml/models/{second['model_id']}", headers=auth_headers
+    )
+    assert deleted.status_code == 200
+    models = backtest_client.get("/api/v1/ml/models", headers=auth_headers).json()
+    by_id = {item["id"]: item for item in models}
+    assert by_id[first["model_id"]]["is_active"] is True

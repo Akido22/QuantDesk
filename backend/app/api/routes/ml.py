@@ -19,6 +19,14 @@ from app.services.ml import MLService, MLTrainError
 router = APIRouter(tags=["ml"])
 
 
+class MLWalkForwardRequest(BaseModel):
+    instrument_id: int = Field(gt=0)
+    timeframe: Timeframe = Timeframe.H1
+    horizon: int = Field(default=5, ge=1, le=100)
+    windows: int = Field(default=5, ge=2, le=20)
+    threshold: float = Field(default=0.55, gt=0.5, lt=1.0)
+
+
 class MLTrainRequest(BaseModel):
     instrument_id: int = Field(gt=0)
     timeframe: Timeframe = Timeframe.H1
@@ -102,3 +110,35 @@ def delete_model(
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="model not found")
     return result
+
+
+@router.post("/ml/walk-forward")
+def walk_forward(
+    payload: MLWalkForwardRequest,
+    _user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+    engine: Annotated[Engine, Depends(get_engine)],
+) -> dict[str, Any]:
+    try:
+        return _service(settings, engine).walk_forward(
+            instrument_id=payload.instrument_id,
+            timeframe=payload.timeframe,
+            horizon=payload.horizon,
+            windows=payload.windows,
+            threshold=payload.threshold,
+        )
+    except MLTrainError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/ml/models/prune")
+def prune_models(
+    _user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+    engine: Annotated[Engine, Depends(get_engine)],
+    keep: int = Query(default=5, ge=1, le=100),
+) -> dict[str, Any]:
+    try:
+        return _service(settings, engine).prune(keep=keep)
+    except MLTrainError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
