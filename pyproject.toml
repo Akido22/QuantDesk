@@ -1,6 +1,6 @@
 [project]
 name = "quantdesk"
-version = "0.2.0"
+version = "0.3.5"
 description = "Self-hosted algorithmic trading platform: data -> signals -> backtest -> paper -> live."
 requires-python = ">=3.12"
 # Dependencies are installed from requirements.txt / requirements-dev.txt:

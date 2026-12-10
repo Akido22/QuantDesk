@@ -120,6 +120,6 @@ def test_status_requires_auth_and_returns_the_report(
     response = client.get("/api/v1/status", headers=auth_headers)
     assert response.status_code == 200
     body = response.json()
-    assert body["version"] == "0.2.0"
+    assert body["version"] == "0.3.5"
     assert body["live_trading_enabled"] is False
     assert body["trading_mode"] == "paper"

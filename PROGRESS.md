@@ -599,6 +599,14 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Runbook docs/LIVE_RUNBOOK.md; backup scripts/backup.py create.
 - Проверено: without backup ready=false; после backup ready=true; 487 passed.
 
+### 55. Версия 0.3.5
+
+- Версия поднята во всех точках: `Settings.version`, `sdk.__version__`,
+  `mt5_bridge`, `pyproject.toml`, `frontend/package.json` + lock.
+- Включает Bybit data/realtime, MT5 realtime polling, ML registry (1h/4h/1d),
+  walk-forward, portfolio allocations, live readiness и e2e ML/portfolio.
+- Проверка: backend 487 passed; frontend typecheck/build/Vitest 11.
+
 ## В работе
 
 - M7 закрыт; IBKR снят с scope (ADR-022), e2e пройден локально и в CI.

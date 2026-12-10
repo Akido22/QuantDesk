@@ -27,7 +27,7 @@ def test_root_returns_fingerprint(client: TestClient) -> None:
 def test_healthz_is_ok_without_database_access(client: TestClient) -> None:
     response = client.get("/healthz")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "version": "0.2.0", "env": "test"}
+    assert response.json() == {"status": "ok", "version": "0.3.5", "env": "test"}
 
 
 def test_readyz_is_degraded_before_the_worker_beats(client: TestClient) -> None:
@@ -58,7 +58,7 @@ def test_readyz_returns_503_when_not_ready(
         def build(self) -> StatusReport:
             return StatusReport(
                 status="down",
-                version="0.2.0",
+                version="0.3.5",
                 env="test",
                 ready=False,
                 server_time=utc_now(),
@@ -79,7 +79,7 @@ def test_openapi_contains_the_m0_contract(client: TestClient) -> None:
     assert response.status_code == 200
     schema = response.json()
     assert schema["info"]["title"] == "QuantDesk"
-    assert schema["info"]["version"] == "0.2.0"
+    assert schema["info"]["version"] == "0.3.5"
     paths = set(schema["paths"])
     assert {
         "/healthz",
