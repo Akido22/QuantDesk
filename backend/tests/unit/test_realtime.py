@@ -5,7 +5,11 @@ from pathlib import Path
 
 from app.data.parquet_store import ParquetStore
 from app.models.market import Bar, Timeframe
-from app.services.realtime import parse_bybit_kline, parse_kline
+from app.services.realtime import (
+    parse_bybit_kline,
+    parse_kline,
+    parse_mt5_latest,
+)
 
 
 def _bar(instrument_id: int, ts: datetime) -> Bar:
@@ -100,3 +104,49 @@ def test_parse_bybit_closed_kline() -> None:
 
 def test_parse_bybit_open_kline_is_ignored() -> None:
     assert parse_bybit_kline({"confirm": False}, 1) is None
+
+
+def test_mt5_latest_skips_current_bar() -> None:
+    payload = {
+        "bars": [
+            {
+                "ts": "2026-12-10T11:00:00+00:00",
+                "open": 1.0,
+                "high": 1.1,
+                "low": 0.9,
+                "close": 1.05,
+                "volume": 10,
+            },
+            {
+                "ts": "2026-12-10T12:00:00+00:00",
+                "open": 1.05,
+                "high": 1.2,
+                "low": 1.0,
+                "close": 1.1,
+                "volume": 5,
+            },
+        ]
+    }
+    now = datetime(2026, 12, 10, 12, 30, tzinfo=UTC)
+    bar = parse_mt5_latest(payload, Timeframe.H1, now)
+    assert bar is not None
+    assert bar.ts.hour == 11
+    assert bar.close == 1.05
+
+
+def test_mt5_latest_empty_when_only_current() -> None:
+    payload = {
+        "bars": [
+            {
+                "ts": "2026-12-10T12:00:00+00:00",
+                "open": 1,
+                "high": 1,
+                "low": 1,
+                "close": 1,
+                "volume": 1,
+            }
+        ]
+    }
+    assert (
+        parse_mt5_latest(payload, Timeframe.H1, datetime(2026, 12, 10, 12, 30, tzinfo=UTC)) is None
+    )

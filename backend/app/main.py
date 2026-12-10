@@ -70,7 +70,11 @@ from app.services.paper import (
     PaperTradingError,
     PaperTradingService,
 )
-from app.services.realtime import BybitMarketStream, RealtimeMarketStream
+from app.services.realtime import (
+    BybitMarketStream,
+    Mt5MarketStream,
+    RealtimeMarketStream,
+)
 from app.services.screener import ScreenerService, UnknownStrategyError
 from app.services.status import StatusService
 from engine.execution import ExecutionBroker
@@ -205,18 +209,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             default_days=resolved.ingest_default_days,
             max_bars=resolved.max_bars_per_request,
         )
-        realtime_task: asyncio.Task[None] | None = None
+        realtime_tasks: list[asyncio.Task[None]] = []
         if resolved.realtime_enabled and resolved.env != "test":
             stream_class = (
                 BybitMarketStream if resolved.realtime_provider == "bybit" else RealtimeMarketStream
             )
-            realtime_task = asyncio.create_task(
-                stream_class(
-                    store=store,
-                    instruments=InstrumentRepository(engine),
-                    hub=hub,
-                ).run(stop_event),
-                name="realtime-market",
+            realtime_tasks.append(
+                asyncio.create_task(
+                    stream_class(
+                        store=store,
+                        instruments=InstrumentRepository(engine),
+                        hub=hub,
+                    ).run(stop_event),
+                    name="realtime-crypto",
+                )
+            )
+        if resolved.mt5_realtime_enabled and resolved.env != "test":
+            realtime_tasks.append(
+                asyncio.create_task(
+                    Mt5MarketStream(
+                        store=store,
+                        instruments=InstrumentRepository(engine),
+                        hub=hub,
+                        bridge_url=resolved.mt5_bridge_url,
+                        interval_seconds=resolved.mt5_realtime_seconds,
+                    ).run(stop_event),
+                    name="realtime-mt5",
+                )
             )
         notifier = build_notifier(resolved)
         screener_service = ScreenerService(
@@ -328,13 +347,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             stop_event.set()
             broadcaster.cancel()
-            if realtime_task is not None:
-                realtime_task.cancel()
+            for task in realtime_tasks:
+                task.cancel()
             with suppress(asyncio.CancelledError):
                 await broadcaster
-            if realtime_task is not None:
+            for task in realtime_tasks:
                 with suppress(asyncio.CancelledError):
-                    await realtime_task
+                    await task
             notifier.close()
             bar_engine.close()
             provider_registry.close()

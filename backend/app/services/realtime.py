@@ -12,9 +12,10 @@ import json
 import logging
 from collections.abc import Iterable
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
+import httpx
 import websockets
 from starlette.concurrency import run_in_threadpool
 
@@ -337,4 +338,178 @@ def parse_bybit_kline(payload: dict[str, Any], instrument_id: int) -> Bar | None
         return None
 
 
-__all__ = ["BybitMarketStream", "RealtimeMarketStream", "parse_bybit_kline", "parse_kline"]
+class Mt5MarketStream:
+    """Poll the MT5 bridge for the newest closed M15/H1 bars.
+
+    MT5 itself has no push API through the bridge. Polling every few seconds is
+    the smallest reliable realtime layer; periodic refresh remains the fallback.
+    """
+
+    def __init__(
+        self,
+        *,
+        store: ParquetStore,
+        instruments: InstrumentRepository,
+        hub: ConnectionManager,
+        bridge_url: str,
+        interval_seconds: float = 10.0,
+        timeframes: Iterable[Timeframe] = (Timeframe.M15, Timeframe.H1),
+    ) -> None:
+        self._store = store
+        self._instruments = instruments
+        self._hub = hub
+        self._bridge_url = bridge_url.rstrip("/")
+        self._interval = max(5.0, interval_seconds)
+        self._timeframes = tuple(timeframes)
+
+    def subscriptions(self) -> dict[tuple[int, Timeframe], str]:
+        result: dict[tuple[int, Timeframe], str] = {}
+        for instrument in self._instruments.list_active():
+            source = next(
+                (item for item in instrument.sources if item.provider == "mt5"),
+                None,
+            )
+            if source is None:
+                continue
+            for timeframe in self._timeframes:
+                if self._store.has_silver(instrument.id, timeframe):
+                    result[(instrument.id, timeframe)] = source.provider_symbol
+        return result
+
+    async def run(self, stop_event: asyncio.Event) -> None:
+        logged = False
+        async with httpx.AsyncClient(base_url=self._bridge_url, timeout=15.0) as client:
+            while not stop_event.is_set():
+                subscriptions = await run_in_threadpool(self.subscriptions)
+                if not subscriptions:
+                    await self._wait(stop_event, 30)
+                    continue
+                if not logged:
+                    logger.info("realtime mt5 polling", extra={"pairs": len(subscriptions)})
+                    logged = True
+                await self._poll(client, subscriptions)
+                await self._wait(stop_event, self._interval)
+
+    async def _poll(
+        self, client: httpx.AsyncClient, subscriptions: dict[tuple[int, Timeframe], str]
+    ) -> None:
+        now = datetime.now(UTC)
+        tasks = [
+            self._fetch(client, instrument_id, timeframe, symbol, now)
+            for (instrument_id, timeframe), symbol in subscriptions.items()
+        ]
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _fetch(
+        self,
+        client: httpx.AsyncClient,
+        instrument_id: int,
+        timeframe: Timeframe,
+        symbol: str,
+        now: datetime,
+    ) -> None:
+        start = now - timedelta(seconds=timeframe.seconds * 4)
+        try:
+            response = await client.get(
+                "/bars",
+                params={
+                    "symbol": symbol,
+                    "timeframe": timeframe.value,
+                    "start": start.isoformat(),
+                    "end": now.isoformat(),
+                },
+            )
+            if response.status_code != 200:
+                return
+            bar = parse_mt5_latest(response.json(), timeframe, now)
+        except (httpx.HTTPError, ValueError, TypeError):
+            logger.debug("mt5 realtime poll failed", extra={"symbol": symbol}, exc_info=True)
+            return
+        if bar is None:
+            return
+        try:
+            path = await run_in_threadpool(
+                self._store.append_silver_bar,
+                instrument_id=instrument_id,
+                timeframe=timeframe,
+                bar=bar,
+                source="mt5",
+                is_delayed=False,
+                volume_unit="base",
+            )
+        except Exception:
+            logger.exception("mt5 realtime bar persist failed")
+            return
+        if path is None:
+            return
+        await self._hub.broadcast(
+            {
+                "type": "bar",
+                "data": {
+                    "instrument_id": instrument_id,
+                    "timeframe": timeframe.value,
+                    "ts": bar.ts.isoformat(),
+                    "open": bar.open,
+                    "high": bar.high,
+                    "low": bar.low,
+                    "close": bar.close,
+                    "volume": bar.volume,
+                    "source": "mt5",
+                    "is_closed": True,
+                },
+            }
+        )
+
+    @staticmethod
+    async def _wait(stop_event: asyncio.Event, seconds: float) -> None:
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=seconds)
+        except TimeoutError:
+            return
+
+
+def parse_mt5_latest(payload: object, timeframe: Timeframe, now: datetime) -> Bar | None:
+    document = cast(dict[str, Any], payload) if isinstance(payload, dict) else {}
+    rows = document.get("bars")
+    if not isinstance(rows, list) or not rows:
+        return None
+    closed: list[Bar] = []
+    for entry in rows:
+        if not isinstance(entry, dict):
+            continue
+        item = cast(dict[str, Any], entry)
+        try:
+            ts = datetime.fromisoformat(str(item["ts"]))
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=UTC)
+            ts = ts.astimezone(UTC)
+            if ts.timestamp() + timeframe.seconds > now.timestamp():
+                continue
+            closed.append(
+                Bar(
+                    instrument_id=0,
+                    ts=ts,
+                    open=float(item["open"]),
+                    high=float(item["high"]),
+                    low=float(item["low"]),
+                    close=float(item["close"]),
+                    volume=float(item.get("volume", 0.0) or 0.0),
+                    is_closed=True,
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not closed:
+        return None
+    closed.sort(key=lambda item: item.ts)
+    return closed[-1]
+
+
+__all__ = [
+    "BybitMarketStream",
+    "Mt5MarketStream",
+    "RealtimeMarketStream",
+    "parse_bybit_kline",
+    "parse_kline",
+    "parse_mt5_latest",
+]

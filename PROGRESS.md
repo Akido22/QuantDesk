@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    479 passed (coverage 90%)
+pytest                                    481 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -568,6 +568,14 @@ Mainnet-ключи не используются, ордера на mainnet не
 - `DELETE /ml/models/{id}`: удаляет строку и файл (path safety), обновляет manifest.
 - UI: кнопка «Удалить» с подтверждением.
 - 479 backend passed; frontend typecheck/build/Vitest.
+
+### 51. MT5 realtime (ADR-034)
+
+- `Mt5MarketStream`: polling bridge `/bars` каждые 10 с, только закрытые M15/H1.
+- Config `MT5_REALTIME_ENABLED`, `MT5_REALTIME_SECONDS`; crypto+MT5 одновременно.
+- `source=mt5`, append silver + WS `bar`; bridge offline → periodic refresh fallback.
+- Проверено: `realtime mt5 polling`, 11 пар; bridge terminal_available=true.
+- **Ограничение:** polling 10 с, нужен terminal64.
 
 ## В работе
 

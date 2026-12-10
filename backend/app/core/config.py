@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     realtime_enabled: bool = True
     #: Real-time kline source; Binance remains available explicitly.
     realtime_provider: Literal["binance", "bybit"] = "bybit"
+    #: Poll the MT5 bridge for closed M15/H1 bars (forex).
+    mt5_realtime_enabled: bool = True
+    mt5_realtime_seconds: int = Field(default=10, ge=5, le=300)
     #: MOEX (iss.moex.com) ships a chain that some networks cannot verify
     #: (corporate TLS inspection). Disabling is a diagnostic escape hatch only:
     #: it is logged as a warning and must stay `true` in production (ADR-003).
