@@ -337,8 +337,37 @@ def test_ml_train_endpoint(backtest_client: TestClient, auth_headers: dict[str, 
     assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["status"] == "trained"
+    assert payload["model_id"] > 0
     assert payload["metrics"]["accuracy"] >= 0.0
+
+    listed = backtest_client.get("/api/v1/ml/models", headers=auth_headers)
+    assert listed.status_code == 200
+    models = listed.json()
+    assert any(item["id"] == payload["model_id"] and item["is_active"] for item in models)
 
     status = backtest_client.get("/api/v1/ml/model", headers=auth_headers)
     assert status.status_code == 200
     assert status.json()["trained"] is True
+
+
+def test_ml_activate_model(backtest_client: TestClient, auth_headers: dict[str, str]) -> None:
+    instruments = backtest_client.get("/api/v1/instruments", headers=auth_headers).json()
+    sber = next(item for item in instruments if item["symbol"] == "MOEX:SBER")
+    first = backtest_client.post(
+        "/api/v1/ml/train",
+        headers=auth_headers,
+        json={"instrument_id": int(sber["id"]), "timeframe": "1h", "horizon": 5},
+    ).json()
+    second = backtest_client.post(
+        "/api/v1/ml/train",
+        headers=auth_headers,
+        json={"instrument_id": int(sber["id"]), "timeframe": "1h", "horizon": 3},
+    ).json()
+    activated = backtest_client.post(
+        f"/api/v1/ml/models/{first['model_id']}/activate", headers=auth_headers
+    )
+    assert activated.status_code == 200
+    models = backtest_client.get("/api/v1/ml/models", headers=auth_headers).json()
+    by_id = {item["id"]: item for item in models}
+    assert by_id[first["model_id"]]["is_active"] is True
+    assert by_id[second["model_id"]]["is_active"] is False

@@ -421,6 +421,21 @@ export const ru = {
   "ml.model.recall": "Recall",
   "ml.model.trainedAt": "Обучена",
   "ml.model.path": "Файл",
+  "ml.registry.title": "Реестр моделей",
+  "ml.registry.count": "Всего: {count}",
+  "ml.registry.empty": "Моделей пока нет.",
+  "ml.registry.symbol": "Инструмент",
+  "ml.registry.timeframe": "TF",
+  "ml.registry.horizon": "Горизонт",
+  "ml.registry.rows": "Строк",
+  "ml.registry.accuracy": "Accuracy",
+  "ml.registry.created": "Создана",
+  "ml.registry.status": "Статус",
+  "ml.registry.active": "активна",
+  "ml.registry.inactive": "неактивна",
+  "ml.registry.activate": "Активировать",
+  "ml.registry.selected": "Выбрана",
+  "ml.registry.failed": "Не удалось активировать: {message}",
 } as const;
 
 export type TranslationKey = keyof typeof ru;

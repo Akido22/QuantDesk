@@ -1,17 +1,41 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { fetchMLModel, trainMLModel } from "../api/ml";
-import type { MLModelStatus, MLTrainRequest, MLTrainResult } from "../api/ml";
+import {
+  activateMLModel,
+  fetchMLModel,
+  fetchMLModels,
+  trainMLModel,
+} from "../api/ml";
+import type {
+  MLModelRecord,
+  MLModelStatus,
+  MLTrainRequest,
+  MLTrainResult,
+} from "../api/ml";
 
-const MODEL_KEY = ["ml", "model"] as const;
+const MODELS_KEY = ["ml", "models"] as const;
 
-export function useMLModel() {
+export function useMLModel(instrumentId?: number, timeframe?: string) {
   return useQuery<MLModelStatus>({
-    queryKey: MODEL_KEY,
-    queryFn: fetchMLModel,
+    queryKey: ["ml", "model", instrumentId ?? null, timeframe ?? null],
+    queryFn: () => fetchMLModel(instrumentId, timeframe),
     staleTime: 10_000,
     refetchOnWindowFocus: false,
   });
+}
+
+export function useMLModels() {
+  return useQuery<MLModelRecord[]>({
+    queryKey: MODELS_KEY,
+    queryFn: fetchMLModels,
+    staleTime: 10_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+function invalidate(queryClient: ReturnType<typeof useQueryClient>): void {
+  void queryClient.invalidateQueries({ queryKey: ["ml"] });
+  void queryClient.invalidateQueries({ queryKey: ["strategies"] });
 }
 
 export function useTrainML() {
@@ -19,8 +43,17 @@ export function useTrainML() {
   return useMutation<MLTrainResult, Error, MLTrainRequest>({
     mutationFn: trainMLModel,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: MODEL_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["strategies"] });
+      invalidate(queryClient);
+    },
+  });
+}
+
+export function useActivateML() {
+  const queryClient = useQueryClient();
+  return useMutation<MLModelRecord, Error, number>({
+    mutationFn: activateMLModel,
+    onSuccess: () => {
+      invalidate(queryClient);
     },
   });
 }

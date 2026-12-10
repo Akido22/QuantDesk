@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    476 passed (coverage 90%)
+pytest                                    477 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -551,6 +551,15 @@ Mainnet-ключи не используются, ордера на mainnet не
 - TanStack Query `useMLModel`/`useTrainML`; после train инвалидируются model и strategies.
 - i18n RU/EN, nav «ML»; typecheck/build/Vitest 11 зелёные.
 - **Следующее:** registry моделей по инструментам.
+
+### 49. Registry ML-моделей (ADR-033)
+
+- Migration 0014 `ml_models`: active unique per (instrument, timeframe).
+- `MLModelRepository`, API list/activate, отдельные файлы моделей.
+- `registry.json` manifest; `MlStrategy` выбирает активную модель по instrument_id.
+- UI `/ml`: таблица моделей + кнопка «Активировать».
+- Проверено: activate переключает active; backend 477 passed, frontend build.
+- **Ограничение:** авто-маршрутизация H1; удаление моделей нет.
 
 ## В работе
 

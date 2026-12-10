@@ -16,7 +16,7 @@ from typing import Any
 
 import polars as pl
 
-from sdk.ml import feature_frame, load_model, probability_column
+from sdk.ml import active_model_path, feature_frame, load_model, probability_column
 from sdk.strategy import (
     BaseStrategy,
     atr_exits,
@@ -331,7 +331,14 @@ class MlStrategy(BaseStrategy):
 
     def prepare(self, bars: pl.DataFrame) -> pl.DataFrame:
         data = feature_frame(bars)
-        model = load_model()
+        model = None
+        if "instrument_id" in bars.columns and bars.height > 0:
+            instrument_id = int(bars.get_column("instrument_id")[0])
+            selected = active_model_path(instrument_id, self.timeframe.value)
+            if selected is not None:
+                model = load_model(selected)
+        if model is None:
+            model = load_model()
         if model is None:
             return data.with_columns(
                 pl.lit(0).cast(pl.Int8).alias("_side"),

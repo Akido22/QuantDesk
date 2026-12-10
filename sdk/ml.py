@@ -199,9 +199,23 @@ def probability_column(model: Model, data: pl.DataFrame) -> pl.Series:
     return pl.Series("_prob", probabilities, dtype=pl.Float64)
 
 
+def active_model_path(instrument_id: int, timeframe: str) -> Path | None:
+    """Resolve the active model for instrument/timeframe from registry.json."""
+    manifest = model_dir() / "registry.json"
+    if not manifest.exists():
+        return None
+    try:
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    value = payload.get(f"{instrument_id}:{timeframe}") if isinstance(payload, dict) else None
+    return Path(value) if isinstance(value, str) and value else None
+
+
 __all__ = [
     "FEATURES",
     "Model",
+    "active_model_path",
     "feature_frame",
     "latest_model_path",
     "load_model",

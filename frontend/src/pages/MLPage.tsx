@@ -5,7 +5,7 @@ import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { useI18n } from "../hooks/useI18n";
-import { useMLModel, useTrainML } from "../hooks/useML";
+import { useActivateML, useMLModel, useMLModels, useTrainML } from "../hooks/useML";
 import { useInstruments } from "../hooks/useMarket";
 
 const TIMEFRAMES: Timeframe[] = ["1h", "4h", "1d"];
@@ -17,13 +17,15 @@ function metric(value: number | undefined): string {
 export function MLPage() {
   const { t } = useI18n();
   const instruments = useInstruments("1h");
-  const model = useMLModel();
-  const train = useTrainML();
 
   const [instrumentId, setInstrumentId] = useState<number | null>(null);
   const [timeframe, setTimeframe] = useState<Timeframe>("1h");
   const [horizon, setHorizon] = useState(5);
   const [threshold, setThreshold] = useState(0.55);
+  const model = useMLModel(instrumentId ?? undefined, timeframe);
+  const models = useMLModels();
+  const train = useTrainML();
+  const activateModel = useActivateML();
 
   const funded = useMemo(
     () => (instruments.data ?? []).filter((item) => item.depth.bars >= 120),
@@ -193,6 +195,73 @@ export function MLPage() {
             </p>
           </div>
         )}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-white">{t("ml.registry.title")}</h2>
+          <span className="text-xs text-mist-400">
+            {t("ml.registry.count", { count: models.data?.length ?? 0 })}
+          </span>
+        </div>
+        {models.isLoading && <p className="mt-3 text-sm text-mist-400">{t("common.loading")}</p>}
+        {!models.isLoading && (models.data?.length ?? 0) === 0 && (
+          <p className="mt-3 text-sm text-mist-400">{t("ml.registry.empty")}</p>
+        )}
+        {(models.data?.length ?? 0) > 0 && (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase tracking-wide text-mist-400">
+                <tr>
+                  <th className="py-2 pr-3">{t("ml.registry.symbol")}</th>
+                  <th className="py-2 pr-3">{t("ml.registry.timeframe")}</th>
+                  <th className="py-2 pr-3">{t("ml.registry.horizon")}</th>
+                  <th className="py-2 pr-3">{t("ml.registry.rows")}</th>
+                  <th className="py-2 pr-3">{t("ml.registry.accuracy")}</th>
+                  <th className="py-2 pr-3">{t("ml.registry.created")}</th>
+                  <th className="py-2 pr-3">{t("ml.registry.status")}</th>
+                  <th className="py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-700/60">
+                {models.data?.map((record) => (
+                  <tr key={record.id} className="text-mist-200">
+                    <td className="py-2 pr-3">{record.symbol}</td>
+                    <td className="py-2 pr-3">{record.timeframe}</td>
+                    <td className="py-2 pr-3">{record.horizon}</td>
+                    <td className="py-2 pr-3">{record.rows}</td>
+                    <td className="py-2 pr-3">{metric(record.metrics.accuracy)}</td>
+                    <td className="py-2 pr-3">
+                      {new Date(record.created_at).toLocaleString()}
+                    </td>
+                    <td className="py-2 pr-3">
+                      <Badge tone={record.is_active ? "success" : "neutral"}>
+                        {record.is_active ? t("ml.registry.active") : t("ml.registry.inactive")}
+                      </Badge>
+                    </td>
+                    <td className="py-2 text-right">
+                      <Button
+                        variant="ghost"
+                        disabled={record.is_active || activateModel.isPending}
+                        onClick={() => {
+                          activateModel.mutate(record.id);
+                        }}
+                      >
+                        {record.is_active
+                          ? t("ml.registry.selected")
+                          : t("ml.registry.activate")}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {activateModel.isError && (
+          <p role="alert" className="mt-3 text-sm text-rose-300">
+            {t("ml.registry.failed", { message: activateModel.error.message })}
+          </p>
+        )}
+      </Card>
       </Card>
     </div>
   );

@@ -261,6 +261,7 @@ class BacktestEngine:
 def _frame(bars: list[BarEvent]) -> pl.DataFrame:
     return pl.DataFrame(
         {
+            "instrument_id": [bar.instrument_id for bar in bars],
             "ts": [bar.ts for bar in bars],
             "open": [bar.open for bar in bars],
             "high": [bar.high for bar in bars],

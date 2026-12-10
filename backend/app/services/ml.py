@@ -1,17 +1,19 @@
-"""ML training service: silver bars -> logistic model artifact."""
+"""ML training service + model registry (ADR-033)."""
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from app.data.parquet_store import ParquetStore
 from app.models.market import Timeframe
 from app.repositories.instruments import InstrumentRepository
+from app.repositories.ml_models import MLModelRecord, MLModelRepository
 from sdk.ml import (
-    latest_model_path,
     load_model,
     metrics,
     predict,
@@ -33,11 +35,13 @@ class MLService:
         *,
         store: ParquetStore,
         instruments: InstrumentRepository,
-        model_path: Path | None = None,
+        models: MLModelRepository,
+        model_dir: Path,
     ) -> None:
         self._store = store
         self._instruments = instruments
-        self._model_path = model_path or latest_model_path()
+        self._models = models
+        self._model_dir = model_dir
 
     def train(
         self,
@@ -65,31 +69,47 @@ class MLService:
         probabilities = predict(features, weights, bias, mean, std)
         split = max(20, int(len(labels) * 0.8))
         report = metrics(labels[split:], probabilities[split:], threshold=threshold)
-        metadata = {
-            "instrument_id": instrument_id,
-            "symbol": record.symbol,
-            "timeframe": timeframe.value,
-            "horizon": horizon,
-            "rows": int(features.shape[0]),
-            "threshold": threshold,
-            "metrics": report,
-            "trained_at": datetime.now(UTC).isoformat(),
-        }
-        path = save_model(
+        self._model_dir.mkdir(parents=True, exist_ok=True)
+        artifact = self._model_dir / f"{instrument_id}-{timeframe.value}-{uuid4().hex[:10]}.json"
+        save_model(
             weights=weights,
             bias=bias,
             mean=mean,
             std=std,
-            metadata=metadata,
-            path=self._model_path,
+            metadata={
+                "instrument_id": instrument_id,
+                "symbol": record.symbol,
+                "timeframe": timeframe.value,
+                "horizon": horizon,
+                "rows": int(features.shape[0]),
+                "threshold": threshold,
+                "metrics": report,
+                "trained_at": datetime.now(UTC).isoformat(),
+            },
+            path=artifact,
         )
+        model_id = self._models.create(
+            instrument_id=instrument_id,
+            symbol=record.symbol,
+            timeframe=timeframe.value,
+            horizon=horizon,
+            threshold=threshold,
+            rows=int(features.shape[0]),
+            path=str(artifact),
+            created_at=datetime.now(UTC).isoformat(),
+        )
+        self._models.finish(model_id, path=str(artifact), metrics=report)
+        active = self._models.activate(model_id)
+        self.write_manifest()
         logger.info(
             "ml model trained",
-            extra={"instrument_id": instrument_id, "rows": len(labels), "path": str(path)},
+            extra={"model_id": model_id, "instrument_id": instrument_id, "rows": len(labels)},
         )
         return {
             "status": "trained",
-            "model_path": str(path),
+            "model_id": model_id,
+            "active": active.is_active if active is not None else True,
+            "model_path": str(artifact),
             "instrument": {"id": record.id, "symbol": record.symbol},
             "timeframe": timeframe.value,
             "horizon": horizon,
@@ -98,19 +118,71 @@ class MLService:
             "last_ts": timestamps[-1].isoformat() if timestamps else None,
         }
 
-    def status(self) -> dict[str, Any]:
-        model = load_model(self._model_path)
+    def list_models(self) -> list[dict[str, Any]]:
+        return [_out(record) for record in self._models.list_all()]
+
+    def activate(self, model_id: int) -> dict[str, Any] | None:
+        record = self._models.activate(model_id)
+        return _out(record) if record is not None else None
+
+    def status(
+        self,
+        *,
+        model_id: int | None = None,
+        instrument_id: int | None = None,
+        timeframe: str | None = None,
+    ) -> dict[str, Any]:
+        record: MLModelRecord | None = None
+        if model_id is not None:
+            record = self._models.get(model_id)
+        elif instrument_id is not None and timeframe is not None:
+            record = self._models.active(instrument_id, timeframe)
+        else:
+            models = self._models.list_all()
+            record = models[0] if models else None
+        if record is None:
+            return {"trained": False, "model_path": str(self._model_dir / "latest.json")}
+        model = load_model(Path(record.path))
         if model is None:
-            return {"trained": False, "model_path": str(self._model_path)}
+            return {"trained": False, "model_path": record.path, "model_id": record.id}
         return {
             "trained": True,
-            "model_path": str(self._model_path),
+            "model_id": record.id,
+            "active": record.is_active,
+            "model_path": record.path,
             "metadata": model.metadata,
             "features": list(model.metadata.get("features", [])),
         }
 
-    def latest(self) -> Path:
-        return self._model_path
+    def manifest(self) -> dict[str, str]:
+        """Active model id per `instrument_id:timeframe` for the SDK."""
+        return {
+            f"{record.instrument_id}:{record.timeframe}": record.path
+            for record in self._models.list_all()
+            if record.is_active
+        }
+
+    def write_manifest(self) -> Path:
+        path = self._model_dir / "registry.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.manifest()), encoding="utf-8")
+        return path
+
+
+def _out(record: MLModelRecord) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "instrument_id": record.instrument_id,
+        "symbol": record.symbol,
+        "timeframe": record.timeframe,
+        "horizon": record.horizon,
+        "threshold": record.threshold,
+        "rows": record.rows,
+        "metrics": record.metrics,
+        "path": record.path,
+        "is_active": record.is_active,
+        "created_at": record.created_at,
+    }
 
 
 __all__ = ["MLService", "MLTrainError"]
