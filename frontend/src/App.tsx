@@ -9,6 +9,7 @@ import { BacktestsPage } from "./pages/BacktestsPage";
 import { OptimizationReportPage } from "./pages/OptimizationReportPage";
 import { OptimizationsPage } from "./pages/OptimizationsPage";
 import { LivePage } from "./pages/LivePage";
+import { MLPage } from "./pages/MLPage";
 import { PaperPage } from "./pages/PaperPage";
 import { ChartPage } from "./pages/ChartPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -53,6 +54,7 @@ export function App() {
         <Route path="/charts/:instrumentId" element={<ChartPage />} />
         <Route path="/signals" element={<SignalsPage />} />
         <Route path="/strategies" element={<StrategiesPage />} />
+        <Route path="/ml" element={<MLPage />} />
         <Route path="/backtests" element={<BacktestsPage />} />
         <Route path="/backtests/:runId" element={<BacktestReportPage />} />
         <Route path="/optimizations" element={<OptimizationsPage />} />

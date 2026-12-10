@@ -11,6 +11,7 @@ const links = [
   { to: "/data", labelKey: "nav.data" },
   { to: "/signals", labelKey: "nav.signals" },
   { to: "/strategies", labelKey: "nav.strategies" },
+  { to: "/ml", labelKey: "nav.ml" },
   { to: "/backtests", labelKey: "nav.backtests" },
   { to: "/optimizations", labelKey: "nav.optimizations" },
   { to: "/paper", labelKey: "nav.paper" },

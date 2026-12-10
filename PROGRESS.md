@@ -543,6 +543,15 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Проверено: train SBER 535 rows, backtest `ml` 200, schema 0013; 476 passed.
 - **Не сделано:** UI обучения, per-instrument registry, walk-forward.
 
+### 48. UI ML-обучения
+
+- Страница `/ml`: инструмент, timeframe, horizon, threshold; кнопка обучения.
+- Карточка текущей модели: symbol/timeframe/horizon/rows/accuracy/precision/recall,
+  trained_at, путь latest.json.
+- TanStack Query `useMLModel`/`useTrainML`; после train инвалидируются model и strategies.
+- i18n RU/EN, nav «ML»; typecheck/build/Vitest 11 зелёные.
+- **Следующее:** registry моделей по инструментам.
+
 ## В работе
 
 - M7 закрыт; IBKR снят с scope (ADR-022), e2e пройден локально и в CI.

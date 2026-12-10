@@ -1,7 +1,7 @@
 # ADR-032: ML pipeline — offline logistic model
 
 - **Дата:** 2026-12-09
-- **Статус:** принято; backend + strategy, UI — позже
+- **Статус:** принято; backend + strategy + UI обучения
 - **Связанные:** ADR-025 (strategies), ADR-030 (portfolio)
 
 ## Контекст
@@ -42,4 +42,4 @@ sklearn и без изменения risk/execution.
 - Одна глобальная модель `latest.json`, без registry per instrument.
 - Нет walk-forward/calibration, только holdout 20%.
 - Модель, обученная на SBER, не предназначена для других инструментов.
-- Нет UI обучения.
+- Модель одна; registry по инструментам — следующий этап.

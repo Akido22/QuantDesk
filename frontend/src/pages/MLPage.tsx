@@ -1,0 +1,199 @@
+import { useEffect, useMemo, useState } from "react";
+
+import type { Timeframe } from "../api/market";
+import { Badge } from "../components/ui/Badge";
+import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { useI18n } from "../hooks/useI18n";
+import { useMLModel, useTrainML } from "../hooks/useML";
+import { useInstruments } from "../hooks/useMarket";
+
+const TIMEFRAMES: Timeframe[] = ["1h", "4h", "1d"];
+
+function metric(value: number | undefined): string {
+  return value === undefined ? "—" : value.toFixed(3);
+}
+
+export function MLPage() {
+  const { t } = useI18n();
+  const instruments = useInstruments("1h");
+  const model = useMLModel();
+  const train = useTrainML();
+
+  const [instrumentId, setInstrumentId] = useState<number | null>(null);
+  const [timeframe, setTimeframe] = useState<Timeframe>("1h");
+  const [horizon, setHorizon] = useState(5);
+  const [threshold, setThreshold] = useState(0.55);
+
+  const funded = useMemo(
+    () => (instruments.data ?? []).filter((item) => item.depth.bars >= 120),
+    [instruments.data],
+  );
+
+  useEffect(() => {
+    if (instrumentId === null && funded.length > 0) {
+      setInstrumentId(funded[0].id);
+    }
+  }, [funded, instrumentId]);
+
+  const metadata = model.data?.metadata;
+  const metrics = metadata?.metrics;
+
+  const handleTrain = (): void => {
+    if (instrumentId === null) {
+      return;
+    }
+    train.mutate({ instrument_id: instrumentId, timeframe, horizon, threshold });
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="text-2xl font-semibold text-white">{t("ml.title")}</h1>
+        <p className="text-sm text-mist-400">{t("ml.subtitle")}</p>
+      </div>
+
+      <Card>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="flex flex-col gap-1 text-xs text-mist-400">
+            {t("ml.form.instrument")}
+            <select
+              className="rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+              value={instrumentId ?? ""}
+              onChange={(event) => {
+                setInstrumentId(Number(event.target.value));
+              }}
+            >
+              {funded.map((instrument) => (
+                <option key={instrument.id} value={instrument.id}>
+                  {instrument.symbol} ({instrument.depth.bars})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-mist-400">
+            {t("ml.form.timeframe")}
+            <select
+              className="rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+              value={timeframe}
+              onChange={(event) => {
+                setTimeframe(event.target.value as Timeframe);
+              }}
+            >
+              {TIMEFRAMES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-mist-400">
+            {t("ml.form.horizon")}
+            <input
+              className="rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+              type="number"
+              min={1}
+              max={100}
+              value={horizon}
+              onChange={(event) => {
+                setHorizon(Number(event.target.value));
+              }}
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-mist-400">
+            {t("ml.form.threshold")}
+            <input
+              className="rounded-md border border-ink-600 bg-ink-900 px-2 py-1.5 text-sm text-mist-200"
+              type="number"
+              min={0.51}
+              max={0.99}
+              step={0.01}
+              value={threshold}
+              onChange={(event) => {
+                setThreshold(Number(event.target.value));
+              }}
+            />
+          </label>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button disabled={train.isPending || instrumentId === null} onClick={handleTrain}>
+            {train.isPending ? t("ml.form.training") : t("ml.form.train")}
+          </Button>
+          <span className="text-xs text-mist-400">{t("ml.form.hint")}</span>
+        </div>
+        {train.isError && (
+          <p role="alert" className="mt-3 text-sm text-rose-300">
+            {t("ml.form.failed", { message: train.error.message })}
+          </p>
+        )}
+        {train.isSuccess && (
+          <p role="status" className="mt-3 text-sm text-emerald-300">
+            {t("ml.form.success", {
+              symbol: train.data.instrument.symbol,
+              rows: train.data.rows,
+            })}
+          </p>
+        )}
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-white">{t("ml.model.title")}</h2>
+          <Badge tone={model.data?.trained ? "success" : "warning"}>
+            {model.data?.trained ? t("ml.model.trained") : t("ml.model.missing")}
+          </Badge>
+        </div>
+
+        {model.isLoading && <p className="mt-3 text-sm text-mist-400">{t("common.loading")}</p>}
+        {!model.isLoading && !model.data?.trained && (
+          <p className="mt-3 text-sm text-mist-400">{t("ml.model.empty")}</p>
+        )}
+        {model.data?.trained && (
+          <div className="mt-4 flex flex-col gap-3">
+            <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <dt className="text-xs text-mist-400">{t("ml.model.symbol")}</dt>
+                <dd className="text-mist-200">{metadata?.symbol ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-mist-400">{t("ml.model.timeframe")}</dt>
+                <dd className="text-mist-200">{metadata?.timeframe ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-mist-400">{t("ml.model.horizon")}</dt>
+                <dd className="text-mist-200">{metadata?.horizon ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-mist-400">{t("ml.model.rows")}</dt>
+                <dd className="text-mist-200">{metadata?.rows ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-mist-400">{t("ml.model.accuracy")}</dt>
+                <dd className="text-mist-200">{metric(metrics?.accuracy)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-mist-400">{t("ml.model.precision")}</dt>
+                <dd className="text-mist-200">{metric(metrics?.precision)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-mist-400">{t("ml.model.recall")}</dt>
+                <dd className="text-mist-200">{metric(metrics?.recall)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-mist-400">{t("ml.model.trainedAt")}</dt>
+                <dd className="text-mist-200">
+                  {metadata?.trained_at
+                    ? new Date(metadata.trained_at).toLocaleString()
+                    : "—"}
+                </dd>
+              </div>
+            </dl>
+            <p className="break-all text-xs text-mist-400">
+              {t("ml.model.path")}: {model.data.model_path}
+            </p>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
