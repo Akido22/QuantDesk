@@ -17,6 +17,7 @@ CREDS = TbankCredentials(token="tok", sandbox=True, verify_tls=False)
 
 def make_broker(
     handler: Callable[[httpx.Request], httpx.Response],
+    credentials: TbankCredentials = CREDS,
 ) -> tuple[TbankBroker, list[httpx.Request]]:
     requests: list[httpx.Request] = []
 
@@ -28,11 +29,37 @@ def make_broker(
         base_url="https://sandbox-invest-public-api.tinkoff.ru",
         transport=httpx.MockTransport(wrapped),
     )
-    return TbankBroker(CREDS, client=client), requests
+    return TbankBroker(credentials, client=client), requests
 
 
 def route(request: httpx.Request) -> str:
     return request.url.path.rsplit("/", 1)[-1]
+
+
+def test_health_requires_an_account() -> None:
+    broker, requests = make_broker(lambda _request: httpx.Response(200, json={"accounts": []}))
+
+    assert broker.health() is False
+    assert [route(request) for request in requests] == ["GetSandboxAccounts"]
+
+
+def test_health_checks_configured_account() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"accounts": [{"id": ACCOUNT}]})
+
+    matching = TbankCredentials(token="tok", sandbox=True, verify_tls=False, account_id=ACCOUNT)
+    broker, _ = make_broker(handler, matching)
+    assert broker.health() is True
+
+    stale = TbankCredentials(token="tok", sandbox=True, verify_tls=False, account_id="acc-2")
+    broker, _ = make_broker(handler, stale)
+    assert broker.health() is False
+
+
+def test_health_is_false_when_the_api_is_unavailable() -> None:
+    broker, _ = make_broker(lambda _request: httpx.Response(503, json={}))
+
+    assert broker.health() is False
 
 
 def test_balance_and_positions() -> None:

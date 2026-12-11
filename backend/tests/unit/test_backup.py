@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 import pytest
 from scripts.backup import (
+    completed_backups,
     create_backup,
     list_backups,
+    prune_backups,
+    resolve_backup_paths,
     restore_backup,
     verify_backup,
 )
@@ -97,3 +101,108 @@ def test_list_and_duplicate_stamp(tmp_path: Path) -> None:
     assert len(listed) == 2
     with pytest.raises(FileExistsError):
         create_backup(db_path=db_path, data_dir=data_dir, backup_root=root, stamp="b1")
+
+
+def make_completed_backup(root: Path, name: str, created_at: str) -> Path:
+    path = root / name
+    path.mkdir(parents=True)
+    (path / "quantdesk.db").write_bytes(b"db")
+    (path / "manifest.json").write_text(json.dumps({"created_at": created_at}), encoding="utf-8")
+    return path
+
+
+def test_resolve_backup_paths_defaults_to_a_sibling_of_data(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    data, root = resolve_backup_paths(data_dir=data_dir)
+    assert data == data_dir.resolve()
+    assert root == (tmp_path / "backups").resolve()
+
+
+def test_resolve_backup_paths_accepts_an_explicit_outside_root(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    data, root = resolve_backup_paths(
+        data_dir=data_dir, backup_root=tmp_path / "elsewhere" / "backups"
+    )
+    assert data == data_dir.resolve()
+    assert root == (tmp_path / "elsewhere" / "backups").resolve()
+
+
+@pytest.mark.parametrize("suffix", [Path("backups"), Path("nested") / "backups"])
+def test_resolve_backup_paths_refuses_a_root_inside_data(tmp_path: Path, suffix: Path) -> None:
+    data_dir = tmp_path / "data"
+    with pytest.raises(ValueError, match="outside the data directory"):
+        resolve_backup_paths(data_dir=data_dir, backup_root=data_dir / suffix)
+
+
+def test_create_backup_refuses_a_root_inside_data(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    db_path = make_live_db(data_dir)
+    with pytest.raises(ValueError, match="outside the data directory"):
+        create_backup(
+            db_path=db_path, data_dir=data_dir, backup_root=data_dir / "backups", stamp="nested"
+        )
+
+
+@pytest.mark.parametrize("stamp", ["../escape", "a/b", "..", ""])
+def test_create_backup_rejects_an_escaping_stamp(tmp_path: Path, stamp: str) -> None:
+    data_dir = tmp_path / "data"
+    db_path = make_live_db(data_dir)
+    with pytest.raises(ValueError, match="invalid backup stamp"):
+        create_backup(
+            db_path=db_path,
+            data_dir=data_dir,
+            backup_root=tmp_path / "backups",
+            stamp=stamp,
+        )
+
+
+def test_completed_backups_ignores_dirs_without_a_manifest(tmp_path: Path) -> None:
+    root = tmp_path / "backups"
+    first = make_completed_backup(root, "20260101-000000", "2026-01-01T00:00:00+00:00")
+    second = make_completed_backup(root, "20260102-000000", "2026-01-02T00:00:00+00:00")
+    in_progress = root / "20260103-000000"
+    in_progress.mkdir()
+    assert completed_backups(root) == [first, second]
+    assert completed_backups(tmp_path / "missing") == []
+
+
+def test_prune_backups_keeps_the_newest_and_protects_the_new_one(tmp_path: Path) -> None:
+    root = tmp_path / "backups"
+    oldest = make_completed_backup(root, "20260101-000000", "2026-01-01T00:00:00+00:00")
+    middle = make_completed_backup(root, "20260102-000000", "2026-01-02T00:00:00+00:00")
+    newest = make_completed_backup(root, "20260103-000000", "2026-01-03T00:00:00+00:00")
+    in_progress = root / "20260104-000000"
+    in_progress.mkdir()
+
+    removed = prune_backups(root, keep=1, protect=newest)
+
+    assert removed == [oldest, middle]
+    assert not oldest.exists()
+    assert not middle.exists()
+    assert newest.exists()
+    assert in_progress.exists()
+
+
+def test_prune_backups_does_nothing_when_within_retention(tmp_path: Path) -> None:
+    root = tmp_path / "backups"
+    make_completed_backup(root, "20260101-000000", "2026-01-01T00:00:00+00:00")
+    make_completed_backup(root, "20260102-000000", "2026-01-02T00:00:00+00:00")
+    assert prune_backups(root, keep=2) == []
+
+
+def test_prune_backups_never_removes_the_newest_even_if_it_is_not_protected(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "backups"
+    oldest = make_completed_backup(root, "20260101-000000", "2026-01-01T00:00:00+00:00")
+    newest = make_completed_backup(root, "20260102-000000", "2026-01-02T00:00:00+00:00")
+    removed = prune_backups(root, keep=1, protect=None)
+    assert removed == [oldest]
+    assert newest.exists()
+
+
+@pytest.mark.parametrize("keep", [0, -1])
+def test_prune_backups_rejects_non_positive_keep(tmp_path: Path, keep: int) -> None:
+    with pytest.raises(ValueError, match="at least 1"):
+        prune_backups(tmp_path / "backups", keep=keep)

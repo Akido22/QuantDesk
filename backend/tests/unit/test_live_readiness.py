@@ -41,3 +41,38 @@ def test_readiness_requires_recent_backup(
     result = service.readiness()
     assert result["ready"] is True
     assert "backup_recent" not in result["blockers"]
+
+
+class TbankFakeBroker(FakeBroker):
+    name = "tbank"
+
+
+def test_readiness_warns_on_tbank_production(
+    live_service: tuple[LiveTradingService, FakeBroker], settings: Settings
+) -> None:
+    service, _broker = live_service
+    service._broker = TbankFakeBroker()
+    settings.tbank_sandbox = False
+
+    result = service.readiness()
+
+    assert result["environment"] == "production"
+    assert "tbank_sandbox" in result["warnings"]
+    assert "demo_environment" in result["warnings"]
+    assert "tbank_sandbox" not in result["blockers"]
+    detail = next(check["detail"] for check in result["checks"] if check["id"] == "tbank_sandbox")
+    assert "QUANTDESK_TBANK_SANDBOX=false" in detail
+
+
+def test_readiness_accepts_tbank_sandbox(
+    live_service: tuple[LiveTradingService, FakeBroker], settings: Settings
+) -> None:
+    service, _broker = live_service
+    service._broker = TbankFakeBroker()
+    settings.tbank_sandbox = True
+
+    result = service.readiness()
+
+    assert result["environment"] == "sandbox"
+    assert "tbank_sandbox" not in result["warnings"]
+    assert "demo_environment" not in result["warnings"]

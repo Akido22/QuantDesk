@@ -62,7 +62,7 @@ def test_channel_sends_a_snapshot_after_auth(client: TestClient) -> None:
     assert message["type"] == "status"
     assert message["ts"].endswith("+00:00")
     data = message["data"]
-    assert data["version"] == "0.3.5"
+    assert data["version"] == "0.3.6"
     assert data["live_trading_enabled"] is False
     assert {component["name"] for component in data["components"]} == {"database", "worker"}
 

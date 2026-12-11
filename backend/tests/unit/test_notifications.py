@@ -1,19 +1,26 @@
 from __future__ import annotations
 
+import logging
+
 import httpx
+import pytest
 from pydantic import SecretStr
 
 from app.core.config import Settings
 from app.models.market import Timeframe
 from app.models.signals import SignalRecord, SignalSide
 from app.services.notifications import (
+    CircuitBreaker,
     LogChannel,
     NotificationMessage,
     Notifier,
+    NullChannel,
     StubTelegramChannel,
     TelegramChannel,
     build_notifier,
+    disabled_notifier,
     format_signal_message,
+    primary_chat_id,
 )
 
 
@@ -162,3 +169,155 @@ def test_notifier_without_channels(settings: Settings) -> None:
     notifier = Notifier([])
     assert notifier.primary_channel == "none"
     assert notifier.notify(NotificationMessage(kind="signal", text="x")) == (False, "none")
+
+
+def test_disabled_notifier_never_delivers() -> None:
+    notifier = disabled_notifier()
+    try:
+        assert notifier.channel_names == ["disabled"]
+        assert notifier.notify(NotificationMessage(kind="signal", text="x")) == (False, "disabled")
+    finally:
+        notifier.close()
+
+
+def test_primary_chat_id_takes_the_first_entry_of_a_list() -> None:
+    assert primary_chat_id("42, -100123; 7") == "42"
+    assert primary_chat_id("  -100123  ") == "-100123"
+    assert primary_chat_id("") == ""
+
+
+def test_null_channel_is_a_no_op() -> None:
+    assert NullChannel().send(NotificationMessage(kind="signal", text="x")) is False
+
+
+def test_telegram_channel_retries_a_timeout_then_gives_up() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    channel = TelegramChannel(
+        bot_token="1:x",
+        chat_id="42",
+        timeout_seconds=0.01,
+        max_attempts=2,
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        assert channel.send(NotificationMessage(kind="signal", text="hi")) is False
+    finally:
+        channel.close()
+    assert len(requests) == 2
+
+
+def test_telegram_channel_retries_a_transient_status_until_success() -> None:
+    statuses = iter([503, 200])
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(next(statuses), json={"ok": True})
+
+    channel = TelegramChannel(
+        bot_token="1:x",
+        chat_id="42",
+        max_attempts=2,
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        assert channel.send(NotificationMessage(kind="signal", text="hi")) is True
+    finally:
+        channel.close()
+    assert len(requests) == 2
+
+
+def test_telegram_channel_does_not_retry_a_permanent_rejection() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(400, json={"ok": False})
+
+    channel = TelegramChannel(
+        bot_token="1:x",
+        chat_id="42",
+        max_attempts=3,
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        assert channel.send(NotificationMessage(kind="signal", text="hi")) is False
+    finally:
+        channel.close()
+    assert len(requests) == 1
+
+
+def test_telegram_circuit_breaker_skips_sends_after_repeated_failures() -> None:
+    now = [100.0]
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        raise httpx.ConnectError("no network", request=request)
+
+    channel = TelegramChannel(
+        bot_token="1:x",
+        chat_id="42",
+        max_attempts=2,
+        circuit_failure_threshold=2,
+        circuit_cooldown_seconds=30.0,
+        transport=httpx.MockTransport(handler),
+        clock=lambda: now[0],
+    )
+    try:
+        assert channel.send(NotificationMessage(kind="signal", text="one")) is False
+        assert channel.send(NotificationMessage(kind="signal", text="two")) is False
+        assert channel.is_circuit_open is True
+        # Open circuit: no HTTP call, no timeout penalty.
+        assert channel.send(NotificationMessage(kind="signal", text="three")) is False
+        assert len(requests) == 4
+    finally:
+        channel.close()
+
+
+def test_telegram_circuit_breaker_recovers_after_cooldown() -> None:
+    now = [100.0]
+    failing = [True]
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if failing[0]:
+            raise httpx.ConnectError("no network", request=request)
+        return httpx.Response(200, json={"ok": True})
+
+    channel = TelegramChannel(
+        bot_token="1:x",
+        chat_id="42",
+        max_attempts=1,
+        circuit_failure_threshold=1,
+        circuit_cooldown_seconds=30.0,
+        transport=httpx.MockTransport(handler),
+        clock=lambda: now[0],
+    )
+    try:
+        assert channel.send(NotificationMessage(kind="signal", text="one")) is False
+        assert channel.is_circuit_open is True
+        now[0] += 31.0
+        failing[0] = False
+        assert channel.send(NotificationMessage(kind="signal", text="two")) is True
+        assert len(requests) == 2
+    finally:
+        channel.close()
+
+
+def test_circuit_breaker_logs_the_open_transition_once(caplog: pytest.LogCaptureFixture) -> None:
+    breaker = CircuitBreaker(failure_threshold=2, cooldown_seconds=30.0, clock=lambda: 0.0)
+    with caplog.at_level(logging.WARNING):
+        breaker.record_failure()
+        breaker.record_failure()
+        breaker.record_failure()
+    messages = [
+        record.getMessage() for record in caplog.records if "circuit opened" in record.getMessage()
+    ]
+    assert len(messages) == 1

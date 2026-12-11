@@ -69,11 +69,21 @@ class TbankBroker:
     # -- public API ---------------------------------------------------------
 
     def health(self) -> bool:
+        """Read-only probe: the token must expose at least one account.
+
+        `GetAccounts`/`GetSandboxAccounts` is the cheapest authenticated call and
+        never touches orders. Checking the configured account id (when present)
+        also catches a stale `QUANTDESK_TBANK_ACCOUNT_ID`.
+        """
         try:
-            self._accounts()
+            accounts = self._accounts()
         except BrokerError:
             return False
-        return True
+        if not accounts:
+            return False
+        if self._account_id is None:
+            return True
+        return any(str(account.get("id")) == self._account_id for account in accounts)
 
     def get_balance(self) -> BrokerBalance:
         portfolio = self._portfolio()

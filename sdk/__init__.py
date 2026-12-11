@@ -26,7 +26,7 @@ from sdk.signals import SignalSide, StrategySignal
 from sdk.strategy import BaseStrategy, StrategyMeta
 from sdk.timeframe import Timeframe
 
-__version__ = "0.3.5"
+__version__ = "0.3.6"
 
 __all__ = [
     "DEFAULTS",

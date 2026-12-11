@@ -190,6 +190,17 @@ class LiveTradingService:
             "warning",
             f"environment={environment}; confirm this is a demo/testnet account",
         )
+        if self._broker is not None and self._broker.name == "tbank":
+            sandbox = bool(self._settings.tbank_sandbox)
+            add(
+                "tbank_sandbox",
+                sandbox,
+                "warning",
+                "T-Bank sandbox endpoint is configured"
+                if sandbox
+                else "QUANTDESK_TBANK_SANDBOX=false: production Invest API; "
+                "use the sandbox account for demo soak",
+            )
         add(
             "reconciliation",
             False,

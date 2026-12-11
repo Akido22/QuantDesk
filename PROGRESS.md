@@ -73,7 +73,7 @@ AAPL    1d donchian     250 баров 4 сделки  +9.50%  DD 14.78%  Sharpe
 ### Как проверено (факты)
 
 ```
-pytest                                    487 passed (coverage 90%)
+pytest                                    561 passed (coverage 90%)
 ruff check / format                       clean, 211 files; frontend: Playwright config + e2e
 mypy strict                               146 files, 0 errors
 npm run typecheck / build                 bundle 563 KB (~180 KB gzip)
@@ -606,6 +606,32 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Включает Bybit data/realtime, MT5 realtime polling, ML registry (1h/4h/1d),
   walk-forward, portfolio allocations, live readiness и e2e ML/portfolio.
 - Проверка: backend 487 passed; frontend typecheck/build/Vitest 11.
+
+### 56. Telegram bot + timeout fix
+
+- `scripts/telegram_bot.py`: long polling, `/status`, `/signals`, `/scan`, `/help`.
+- Auth: только chat ID из `QUANTDESK_TELEGRAM_CHAT_ID`; без них процесс не стартует.
+- `/scan` использует `ScreenerService` + lock `screener:auto` + disabled notifier.
+- Notifier: timeout 3 с, 2 попытки, circuit breaker 3 ошибки / 60 с.
+- Docs `docs/TELEGRAM.md`; tests +30.
+
+### 57. Автоматические backup (ADR-038)
+
+- Worker `periodic_backup`: `BACKUP_INTERVAL_HOURS` 1..24 (default 24), lock `backup:auto`.
+- `BACKUP_KEEP` 1..90 (default 7); retention только после успешного backup.
+- `BACKUP_ENABLED=true`; пути канонизируются, root внутри `data/` запрещён.
+- Docs `docs/runbooks/dev.md`; tests +.
+
+### 58. Live demo-soak + T-Bank readiness (ADR-037)
+
+- `scripts/live_soak.py`: read-only `/live/status` + `/live/readiness`; `--reconcile` opt-in.
+- T-Bank health: accounts exists/account_id match/5xx; `tbank_sandbox` warning.
+- Runbook: production checklist, evidence, manual approval; no real orders.
+
+### 59. Версия 0.3.6
+
+- Версия поднята во всех точках после Priority 1 (Telegram, auto-backup, live soak).
+- Backend 561 passed; frontend typecheck/build/Vitest 11.
 
 ## В работе
 

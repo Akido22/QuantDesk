@@ -78,3 +78,39 @@ def test_secrets_are_not_rendered_in_repr() -> None:
     settings = make_settings()
     assert SECRET.get_secret_value() not in repr(settings)
     assert "admin-password" not in repr(settings)
+
+
+def test_backup_defaults_are_safe() -> None:
+    settings = make_settings()
+    assert settings.backup_enabled is True
+    assert settings.backup_interval_hours == 24
+    assert settings.backup_keep == 7
+
+
+@pytest.mark.parametrize("hours", [1, 12, 24])
+def test_backup_interval_accepts_its_bounds(hours: int) -> None:
+    settings = make_settings(backup_interval_hours=hours)
+    assert settings.backup_interval_hours == hours
+
+
+@pytest.mark.parametrize("hours", [0, 25, -1])
+def test_backup_interval_rejects_out_of_bounds(hours: int) -> None:
+    with pytest.raises(ValidationError, match="backup_interval_hours"):
+        make_settings(backup_interval_hours=hours)
+
+
+@pytest.mark.parametrize("keep", [1, 90])
+def test_backup_keep_accepts_its_bounds(keep: int) -> None:
+    settings = make_settings(backup_keep=keep)
+    assert settings.backup_keep == keep
+
+
+@pytest.mark.parametrize("keep", [0, 91])
+def test_backup_keep_rejects_out_of_bounds(keep: int) -> None:
+    with pytest.raises(ValidationError, match="backup_keep"):
+        make_settings(backup_keep=keep)
+
+
+def test_backup_can_be_disabled() -> None:
+    settings = make_settings(backup_enabled=False)
+    assert settings.backup_enabled is False

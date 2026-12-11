@@ -53,9 +53,16 @@ def create_backup(
     backup_root: Path,
     stamp: str | None = None,
 ) -> dict[str, Any]:
+    data_dir, backup_root = resolve_backup_paths(data_dir=data_dir, backup_root=backup_root)
     if not db_path.exists():
         raise FileNotFoundError(f"database not found: {db_path}")
-    created = stamp or datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    if stamp is not None:
+        if not stamp or stamp in {".", ".."} or Path(stamp).name != stamp:
+            msg = f"invalid backup stamp: {stamp!r}"
+            raise ValueError(msg)
+        created = stamp
+    else:
+        created = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     target = backup_root / created
     if target.exists():
         raise FileExistsError(f"backup already exists: {target}")
@@ -162,6 +169,68 @@ def restore_backup(
             shutil.rmtree(destination)
         shutil.copytree(source, destination)
     return {"database": str(db_target), "verified": verified}
+
+
+def resolve_backup_paths(*, data_dir: Path, backup_root: Path | None = None) -> tuple[Path, Path]:
+    """Return canonical `(data_dir, backup_root)` for a backup.
+
+    The default root is `<data_dir>.parent / "backups"` (the project `backups/`
+    directory). A root located inside the data directory is rejected so a backup
+    can never copy itself.
+    """
+    data = data_dir.expanduser().resolve()
+    root = (
+        (backup_root if backup_root is not None else data.parent / "backups").expanduser().resolve()
+    )
+    if root == data or root.is_relative_to(data):
+        msg = f"backup root must be outside the data directory: {root}"
+        raise ValueError(msg)
+    return data, root
+
+
+def _created_at_text(backup_dir: Path) -> str | None:
+    try:
+        manifest = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    value = manifest.get("created_at")
+    return value if isinstance(value, str) else None
+
+
+def completed_backups(backup_root: Path) -> list[Path]:
+    """Completed backup directories (those with a manifest), oldest first."""
+    if not backup_root.is_dir():
+        return []
+    directories = [
+        path
+        for path in backup_root.iterdir()
+        if path.is_dir() and (path / "manifest.json").is_file()
+    ]
+    return sorted(directories, key=lambda path: (_created_at_text(path) or "", path.name))
+
+
+def prune_backups(backup_root: Path, keep: int, *, protect: Path | None = None) -> list[Path]:
+    """Delete the oldest completed backups, keeping the newest `keep`.
+
+    Only called after a successful backup. The newest backup and `protect`
+    (the just-created directory) are never removed. Returns removed paths.
+    """
+    if keep < 1:
+        msg = "keep must be at least 1"
+        raise ValueError(msg)
+    backups = completed_backups(backup_root)
+    if len(backups) <= keep:
+        return []
+    protected = protect.expanduser().resolve() if protect is not None else None
+    newest = backups[-1].resolve()
+    removed: list[Path] = []
+    for path in backups[:-keep]:
+        resolved = path.resolve()
+        if resolved == newest or (protected is not None and resolved == protected):
+            continue
+        shutil.rmtree(path)
+        removed.append(path)
+    return removed
 
 
 def list_backups(backup_root: Path) -> list[dict[str, Any]]:

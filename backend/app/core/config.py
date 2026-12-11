@@ -34,7 +34,7 @@ class Settings(BaseSettings):
 
     env: Literal["dev", "test", "prod"] = "dev"
     app_name: str = "QuantDesk"
-    version: str = "0.3.5"
+    version: str = "0.3.6"
 
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
@@ -98,6 +98,18 @@ class Settings(BaseSettings):
     #: Worker auto-screener: on by default, same cadence as data refresh.
     screener_auto_enabled: bool = True
     screener_auto_minutes: int = Field(default=5, ge=1, le=60)
+
+    # -- automatic backups (M7, ADR-013) -------------------------------------
+    #: Worker creates a backup with `scripts/backup.create_backup` (VACUUM INTO)
+    #: under `<data_dir>.parent / "backups"`. Skipped when the data dir/DB is
+    #: missing or empty, and never blocks the worker on a held lock.
+    backup_enabled: bool = True
+    #: Hours between automatic backups. Cron granularity is one hour, so the
+    #: upper bound stays within a day.
+    backup_interval_hours: int = Field(default=24, ge=1, le=24)
+    #: Keep the newest N backup directories; older ones are pruned only after a
+    #: successful new backup. The newest backup is never removed.
+    backup_keep: int = Field(default=7, ge=1, le=90)
 
     # -- paper trading (M5) ---------------------------------------------------
     #: Commission charged by the paper simulator, basis points per fill.

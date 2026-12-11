@@ -81,7 +81,7 @@ def _terminal_status() -> tuple[bool, str]:
 def create_bridge_app() -> FastAPI:
     app = FastAPI(
         title="QuantDesk mt5_bridge",
-        version="0.3.5",
+        version="0.3.6",
         description="Isolated MetaTrader 5 bridge. The main app never imports MetaTrader5.",
         docs_url="/docs",
     )
