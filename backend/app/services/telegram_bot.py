@@ -115,11 +115,14 @@ class HttpTelegramAPI:
         self,
         bot_token: str,
         *,
+        api_base: str = TELEGRAM_API,
+        proxy: str | None = None,
         request_timeout_seconds: float = DEFAULT_REQUEST_TIMEOUT_SECONDS,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self._client = httpx.Client(
-            base_url=f"{TELEGRAM_API}/bot{bot_token}",
+            base_url=f"{api_base.rstrip('/')}/bot{bot_token}",
+            proxy=proxy,
             timeout=httpx.Timeout(
                 request_timeout_seconds,
                 connect=min(3.0, request_timeout_seconds),

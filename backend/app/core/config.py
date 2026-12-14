@@ -154,6 +154,10 @@ class Settings(BaseSettings):
 
     # -- notifications (M2: Telegram stub by default) ------------------------
     telegram_enabled: bool = False
+    #: Telegram Bot API base; override for a local gateway/proxy.
+    telegram_api_base: str = "https://api.telegram.org"
+    #: Optional HTTP(S)/SOCKS proxy URL for Telegram (api.telegram.org may be blocked).
+    telegram_proxy: SecretStr | None = None
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
 

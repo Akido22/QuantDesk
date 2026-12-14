@@ -33,6 +33,27 @@ QUANTDESK_TELEGRAM_CHAT_ID=123456789,-1001234567890
 Для канала уведомлений `build_notifier` отправляет в первый chat ID из списка.
 Не коммитьте `.env`, `logs/` и `data/` — это запрещено правилами проекта.
 
+## Если Telegram недоступен
+
+В некоторых сетях TCP до pi.telegram.org:443 блокируется (connect timeout),
+хотя остальной интернет работает. Проверка:
+
+`powershell
+Test-NetConnection api.telegram.org -Port 443
+`
+
+Варианты без изменения кода:
+
+`dotenv
+# локальный HTTP/SOCKS-прокси или VPN-gateway
+QUANTDESK_TELEGRAM_PROXY=http://127.0.0.1:1080
+# либо собственный gateway, совместимый с Bot API
+QUANTDESK_TELEGRAM_API_BASE=http://127.0.0.1:8081
+`
+
+Notifier теперь fail-fast: 3 с/попытка, 2 попытки, затем circuit breaker 60 с;
+недоступность Telegram не блокирует скринер и API.
+
 ## Запуск бота
 
 Из корня репозитория:

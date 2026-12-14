@@ -114,7 +114,16 @@ def main(argv: list[str] | None = None) -> int:
     api: HttpTelegramAPI | None = None
     try:
         apply_migrations(engine)
-        api = HttpTelegramAPI(token, request_timeout_seconds=args.request_timeout)
+        api = HttpTelegramAPI(
+            token,
+            api_base=settings.telegram_api_base,
+            proxy=(
+                settings.telegram_proxy.get_secret_value()
+                if settings.telegram_proxy is not None
+                else None
+            ),
+            request_timeout_seconds=args.request_timeout,
+        )
         commands = TelegramCommands(
             settings=settings,
             engine=engine,

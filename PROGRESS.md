@@ -633,6 +633,16 @@ Mainnet-ключи не используются, ордера на mainnet не
 - Версия поднята во всех точках после Priority 1 (Telegram, auto-backup, live soak).
 - Backend 561 passed; frontend typecheck/build/Vitest 11.
 
+### 60. Live smoke 2026-12-14
+
+- MT5 terminal + bridge подняты: 	erminal_available=true, broker healthy.
+- Backup обновлён; verify + restore в temp: integrity ok, 24 таблицы.
+- Demo-soak 5 циклов: ok=true, equity 99999.97 USD, readiness ready=true.
+- Risk limits: order 20k / position 50k / daily loss 2k / gross 100k / leverage 1 / risk 2%.
+- **Telegram:** реальный send не прошёл — TCP timeout до pi.telegram.org:443
+  (Google доступен); добавлены TELEGRAM_PROXY и TELEGRAM_API_BASE.
+- **T-Bank:** токен есть, sandbox=true, ccount_id не задан; production не готов.
+
 ## В работе
 
 - M7 закрыт; IBKR снят с scope (ADR-022), e2e пройден локально и в CI.

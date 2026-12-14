@@ -175,6 +175,8 @@ class TelegramChannel:
         *,
         bot_token: str,
         chat_id: str,
+        api_base: str = TELEGRAM_API,
+        proxy: str | None = None,
         timeout_seconds: float = DEFAULT_TELEGRAM_TIMEOUT_SECONDS,
         max_attempts: int = DEFAULT_TELEGRAM_MAX_ATTEMPTS,
         circuit_failure_threshold: int = DEFAULT_CIRCUIT_FAILURE_THRESHOLD,
@@ -186,7 +188,8 @@ class TelegramChannel:
         # `httpx.Timeout` applies per network phase; a tight connect budget keeps
         # an unroutable api.telegram.org from stalling the caller.
         self._client = httpx.Client(
-            base_url=f"{TELEGRAM_API}/bot{bot_token}",
+            base_url=f"{api_base.rstrip('/')}/bot{bot_token}",
+            proxy=proxy,
             timeout=httpx.Timeout(
                 timeout_seconds,
                 connect=min(1.5, timeout_seconds),
@@ -299,6 +302,12 @@ def build_notifier(settings: Settings) -> Notifier:
         primary = TelegramChannel(
             bot_token=settings.telegram_bot_token.get_secret_value(),
             chat_id=primary_chat_id(settings.telegram_chat_id),
+            api_base=settings.telegram_api_base,
+            proxy=(
+                settings.telegram_proxy.get_secret_value()
+                if settings.telegram_proxy is not None
+                else None
+            ),
         )
     else:
         reason = (
